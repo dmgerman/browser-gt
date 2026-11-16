@@ -406,7 +406,7 @@ its lines from the same clock in the same two forms."
   "Return this process's user+system CPU seconds, or nil if unavailable.
 The figure is whatever `process-attributes' reports, which is not
 always in real seconds — see `browser-gt--cpu-scale'."
-  (let* ((attrs (ignore-errors (process-attributes (emacs-pid))))
+  (let* ((attrs (process-attributes (emacs-pid)))
          (utime (alist-get 'utime attrs))
          (stime (alist-get 'stime attrs)))
     (when (and utime stime)
@@ -466,7 +466,7 @@ The plist has `:time' (`float-time'), `:gcs' (`gcs-done'), `:gc'
 Differences between two samples are formatted by
 `browser-gt--format-resource-delta', which applies the correction."
   (when browser-gt-debug-timing
-    (let ((attrs (ignore-errors (process-attributes (emacs-pid)))))
+    (let ((attrs (process-attributes (emacs-pid))))
       (list :time   (float-time)
             :gcs    gcs-done
             :gc     gc-elapsed
@@ -625,6 +625,10 @@ fix the underlying condition and re-invoke."
         browser-gt--pending-callbacks nil
         browser-gt--name-registry (browser-gt--load-name-registry)
         browser-gt--server-process nil)
+  ;; Requests only work while the server runs, so the timing advice on
+  ;; `browser-gt-request' is installed here and removed by
+  ;; `browser-gt-stop', not at load time.  Adding it twice is a no-op.
+  (advice-add 'browser-gt-request :around #'browser-gt--timing-advice)
   (condition-case err
       (progn
         (setq browser-gt--server-process
@@ -656,6 +660,7 @@ holding the port) and re-run `M-x browser-gt-start'."
     (websocket-server-close browser-gt--server-process)
     (setq browser-gt--server-process nil))
   (browser-gt--cancel-all-pending "server stopped")
+  (advice-remove 'browser-gt-request #'browser-gt--timing-advice)
   (browser-gt--save-name-registry)
   (setq browser-gt--clients nil
         browser-gt--client-instances nil
@@ -709,7 +714,17 @@ keep the buffer pinned."
   (browser-gt--warn
    "client message exceeded %d bytes (had %d); dropping connection"
    browser-gt-max-message-bytes combined-len)
-  (ignore-errors (websocket-close ws)))
+  (browser-gt--close-quietly ws))
+
+(defun browser-gt--close-quietly (ws)
+  "Close WS, logging instead of signalling when it is already broken.
+`websocket-close' first sends a close frame, which fails on a
+connection the peer has already dropped; the process is gone either
+way, so the failure is only worth a log line."
+  (condition-case err
+      (websocket-close ws)
+    (error (browser-gt--log "[CLOSE] websocket already broken: %s"
+                            (error-message-string err)))))
 
 (defun browser-gt--on-message (ws frame)
   "Accumulate FRAME bytes for WS; dispatch once a complete message arrives.
@@ -1179,7 +1194,7 @@ closing and reusing slot"
               browser-gt--rx-buffers
               (cl-remove-if (lambda (c) (eq (car c) stale-ws))
                             browser-gt--rx-buffers))
-        (ignore-errors (websocket-close stale-ws))))))
+        (browser-gt--close-quietly stale-ws)))))
 
 (defun browser-gt--handle-client-hello (payload)
   "Built-in CLIENT_HELLO handler.
@@ -1193,8 +1208,8 @@ instead of appending a suffix.  On label collision between two
 distinct instances, `LABEL-SHORT' is used (see
 `browser-gt--resolve-client-name').
 
-The PAYLOAD must include a `:version' string that exactly matches
-`browser-gt-version'.  The version check is strict: any mismatch
+The PAYLOAD must include a `:version' string that exactly matches the
+variable `browser-gt-version'.  The version check is strict: any mismatch
 \(including a missing or empty version) rejects the hello with an
 error payload, leaves the client unregistered (its placeholder
 \"unknown-N\" name persists), and the extension's ws-client treats
@@ -1531,7 +1546,7 @@ collector's configuration and history, whether native compilation is
 active, how loaded the timer lists are, and how long the session has
 been up.  Interactively, also append it to the *browser-gt* buffer."
   (interactive)
-  (let* ((attrs (ignore-errors (process-attributes (emacs-pid))))
+  (let* ((attrs (process-attributes (emacs-pid)))
          (report
           (string-join
            (list
@@ -1739,7 +1754,11 @@ remaining args.  See doc/latency-instrumentation.org."
       ;; Ensure the stash does not linger past this call even on error.
       (setq browser-gt--last-response-timing nil))))
 
-(advice-add 'browser-gt-request :around #'browser-gt--timing-advice)
+(defun browser-gt-unload-function ()
+  "Remove the request-timing advice, for `unload-feature'.
+Return nil so the rest of the unloading proceeds as usual."
+  (advice-remove 'browser-gt-request #'browser-gt--timing-advice)
+  nil)
 
 ;; ── Idle probe ───────────────────────────────────────────────────────────────
 ;;

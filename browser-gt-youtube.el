@@ -157,9 +157,11 @@ directory names or wildcard expansions."
 Google APIs answer with JSON whose `error.message' says what went
 wrong (quota, bad key, ...); other endpoints answer with plain text
 such as \"Not Found\".  Falls back to the first line of BODY."
-  (let* ((json (ignore-errors
-                 (json-parse-string body :object-type 'hash-table
-                                         :array-type  'list)))
+  (let* ((json (condition-case nil
+                   (json-parse-string body :object-type 'hash-table
+                                           :array-type  'list)
+                 ;; Not JSON: a plain-text error body.
+                 (json-error nil)))
          (err  (and (hash-table-p json) (gethash "error" json)))
          (msg  (and (hash-table-p err) (gethash "message" err))))
     (truncate-string-to-width
@@ -512,10 +514,11 @@ The command line comes from `browser-gt-youtube-transcript-info-args'."
 
 (defun browser-gt-youtube--file-contents (path)
   "Return the contents of PATH as a string, or nil when it cannot be read."
-  (ignore-errors
-    (with-temp-buffer
-      (insert-file-contents path)
-      (buffer-string))))
+  (condition-case nil
+      (with-temp-buffer
+        (insert-file-contents path)
+        (buffer-string))
+    (file-error nil)))
 
 (defun browser-gt-youtube--first-line (text)
   "Return the first non-empty line of TEXT, or a placeholder when there is none."

@@ -228,7 +228,7 @@ Only rendered when two or more clients are connected."
   "Return the host of URL, or an empty string if it has none."
   (or (and (stringp url)
            (not (string-empty-p url))
-           (ignore-errors (url-host (url-generic-parse-url url))))
+           (url-host (url-generic-parse-url url)))
       ""))
 
 (defun browser-gt-tab-manager--flags (tab)

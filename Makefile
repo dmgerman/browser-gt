@@ -29,6 +29,16 @@ EL_FILES = browser-gt.el \
 # of that file.
 DEPS = websocket package-lint
 
+# check-forward-declares allows only this package's own private
+# symbols, plus exactly these from consult and vertico, both soft
+# dependencies of browser-gt-tab-manager.el: `consult--read' (and the
+# `consult--narrow' it binds) give the tab prompt per-client narrowing,
+# and vertico's index/candidate internals keep the highlight in place
+# after M-k.  Neither package has a public API for these; every use is
+# guarded and degrades gracefully without them.  Each name ends at a
+# space or `)', so a new private declaration still fails the check.
+PRIVATE_OK = browser-gt-|consult--(read|narrow)[[:space:])]|vertico--(candidate|goto|input|index|candidates)[[:space:])]
+
 # No suite yet; `make test' reports the skip until tests/*.el appears.
 TEST_DIR = tests
 

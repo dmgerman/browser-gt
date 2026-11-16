@@ -2,6 +2,8 @@ spookfox
 *~
 *.elc
 .elpa/
+.elpa-melpa/
+.melpazoid/
 .claude
 .DS_Store
 ai

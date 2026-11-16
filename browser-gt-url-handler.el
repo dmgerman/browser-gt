@@ -159,8 +159,7 @@ Used by the no-route fallback to find an already-open tab whose URL
 contains the same domain — e.g. opening `https://amazon.ca/' will
 reuse a tab already on `https://www.amazon.ca/dp/B1234'."
   (let ((host (and (stringp url)
-                   (ignore-errors
-                     (url-host (url-generic-parse-url url))))))
+                   (url-host (url-generic-parse-url url)))))
     (and host
          (not (string-empty-p host))
          (replace-regexp-in-string "\\`www\\." "" host))))
@@ -173,8 +172,7 @@ explicitly target a site's root.  A URL with a real path (e.g.
 instead, so it doesn't land on whichever other-page tab on the
 same domain happens to be the most-recently-accessed."
   (let ((path (and (stringp url)
-                   (ignore-errors
-                     (url-filename (url-generic-parse-url url))))))
+                   (url-filename (url-generic-parse-url url)))))
     (or (null path)
         (string-empty-p path)
         (string= path "/"))))
