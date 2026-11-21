@@ -3,6 +3,12 @@
 
 * dmg-devel
 
+- The tab manager's columns stay aligned under =text-scale-mode=
+  (=C-x C-+=).  The mode advises =tabulated-list-print= and
+  =tabulated-list-init-header= (installed when the mode is entered,
+  removed by =unload-feature=) to scale the column stops to the
+  buffer's font.  First ERT suite, under =tests/=; =make test= runs
+  it.
 - New request =MOVE_TAB= (=:id=, =:index=, optional =:windowId=)
   moves a tab to a position in its window, or into another window;
   =:index -1= means the end.  The reply is the moved tab, whose

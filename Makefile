@@ -39,7 +39,7 @@ DEPS = websocket package-lint
 # space or `)', so a new private declaration still fails the check.
 PRIVATE_OK = browser-gt-|consult--(read|narrow)[[:space:])]|vertico--(candidate|goto|input|index|candidates)[[:space:])]
 
-# No suite yet; `make test' reports the skip until tests/*.el appears.
+# ERT suite; runs without a browser or the WebSocket server.
 TEST_DIR = tests
 
 INFO_SRC = README.org

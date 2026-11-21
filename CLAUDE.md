@@ -34,6 +34,8 @@ anything substantive.
 | `browser-gt-chatgpt.el`        | `CHATGPT`                                                   |
 | `browser-gt-youtube.el`        | `YOUTUBE`, `YOUTUBE_TRANSCRIPT`                              |
 | `browser-gt-babel.el`          | `org-babel-execute:browser-gt-js`                               |
+| `browser-gt-tab-manager.el`    | `browser-gt-tab-jump`, the `browser-gt-tab-manager` buffer.  Its mode advises `tabulated-list-print` / `tabulated-list-init-header` (`--rescale`, column stops follow `text-scale-mode`); `browser-gt-tab-manager-unload-function` removes it |
+| `tests/`                         | ERT suite (`make test`); no browser needed                  |
 | `extension/config.json`           | Single source of truth: shared `extension` block + per-target overlays in `extensionTargets.<name>`, plus menus, handlers, contentScripts |
 | `extension/src/`                  | Shared extension JS (handlers, popup, options, content scripts, consent) |
 | `extension/html/` / `icons/`      | Shared extension HTML + icons                                |
@@ -60,6 +62,14 @@ emacs --batch -Q --eval '(progn (require (quote package)) (package-initialize))'
            (or (byte-compile-file f) (kill-emacs 1)))'
 # ...or add the websocket package's directory with `-L` if the user uses
 # straight.el or similar:  -L <path-to-websocket>
+
+# Full elisp gate (compile, lint, checkdoc, declares, tests) per CI
+# Emacs; run `make clean' first so a stale .elc cannot shadow a source:
+make clean && make EMACS=/opt/homebrew/opt/emacs-plus@30/bin/emacs CHECK_MELPAZOID= check
+make test EMACS=/opt/homebrew/opt/emacs-plus@31/bin/emacs
+# The ERT suite lives in tests/ (helper: tests/browser-gt-test-helper.el).
+# It needs no browser: the tab manager buffer is filled by its own
+# refresh with `browser-gt-browser-tabs' stubbed.
 
 # Reload in the user's running Emacs:
 emacsclient -e '(progn (browser-gt-stop) \
