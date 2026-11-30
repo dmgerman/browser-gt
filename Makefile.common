@@ -232,12 +232,15 @@ ifeq ($(strip $(CUSTOM_TEST)),)
 # ERT: load each file in TEST_FILES, then run every test batch-mode.
 # An empty TEST_FILES is not an error — packages without a suite yet
 # report the skip and exit 0.  A package that needs a different runner
-# sets CUSTOM_TEST and defines `test' itself.
+# sets CUSTOM_TEST and defines `test' itself.  `load-prefer-newer' makes
+# a source edited since the last `make compile' win over its stale .elc;
+# without it the tests silently run the old code.
 test: $(ELPA_DIR)/.installed
 	@if [ -z "$(strip $(TEST_FILES))" ]; then \
 	  echo "no test files under $(TEST_DIR)/; skipping"; \
 	else \
 	  $(EMACS_BATCH) \
+	    --eval "(setq load-prefer-newer t)" \
 	    -L . \
 	    -L $(TEST_DIR) \
 	    $(foreach f,$(TEST_FILES),-l $(f)) \
@@ -260,8 +263,14 @@ info: $(INFO_FILE) $(INFO_DIR)
 # filename matches `#+texinfo_filename'.  Without this, Org produces
 # <src>.texi -> $(PACKAGE).info (from @setfilename) and then its
 # post-processing looks for <src>.info and fails.
+#
+# The copy omits every line that holds only an image link to a badge
+# ([[URL][file:...-badge.svg]], e.g. the MELPA badge): Info cannot
+# display images, so Org would export the link as raw text at the top
+# of the manual.  The badge stays in INFO_SRC for the repository page.
 $(INFO_FILE): $(INFO_SRC)
-	cp $(INFO_SRC) $(PACKAGE).org
+	sed -E '/^\[\[[^]]*\]\[file:[^]]*-badge\.svg\]\][[:space:]]*$$/d' \
+	  $(INFO_SRC) > $(PACKAGE).org
 	$(EMACS) -Q --batch \
 	  --eval "(setq load-prefer-newer t)" \
 	  --eval "(require 'ox-texinfo)" \
