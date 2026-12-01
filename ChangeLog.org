@@ -3,6 +3,12 @@
 
 * dmg-devel
 
+- The ChatGPT export no longer mixes in other chats.  ChatGPT keeps
+  the chats viewed earlier in a tab mounted as hidden pages; the
+  extractor read their turns too, and climbed a hidden page's scroll
+  container, which never moved, so the oldest turns of the chat
+  itself were missed.  It now reads only the transcript of the
+  conversation in the URL, on the active page.
 - The tab manager's columns stay aligned under =text-scale-mode=
   (=C-x C-+=).  The mode advises =tabulated-list-print= and
   =tabulated-list-init-header= (installed when the mode is entered,

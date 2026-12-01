@@ -4,7 +4,7 @@
 //
 // Extracts the current ChatGPT conversation from the DOM.
 //
-// Three properties of the page shape this file:
+// Four properties of the page shape this file:
 //
 //   1. The conversation is virtualized, and older turns are fetched as the
 //      view approaches them. A freshly loaded tab holds only the last few
@@ -30,7 +30,16 @@
 //      Turn order comes from measured geometry rather than the order units
 //      were seen in, since the climb meets them newest-first.
 //
-//   3. A reply body carries interface chrome (icon <svg>s, copy/edit
+//   3. The document holds more than this conversation. ChatGPT keeps the
+//      chats viewed earlier in the tab mounted as hidden app-shell pages,
+//      each with its own transcript and scroll container, ahead of the
+//      active page in document order. A query over the whole document
+//      collects their turns into this chat, and the first scroll container
+//      it finds is a hidden one that never moves, so the climb ends at
+//      once and the oldest turns are missed. Every query is scoped to the
+//      transcript of the chat in the URL (transcriptRoot).
+//
+//   4. A reply body carries interface chrome (icon <svg>s, copy/edit
 //      buttons, citation favicons) and its code blocks have no <pre>. A
 //      <code> with no <pre> ancestor is inline code by HTML semantics, so a
 //      converter collapses a multi-line block into one line and drops every
@@ -67,6 +76,11 @@ const SELECTORS = {
   userBody:    "[data-user-message-bubble]",
   replyBody:   "[data-markdown-text-style]",
   scroller:    "[data-app-action-timeline-scroll]",
+  // One app-shell page per chat viewed in the tab; only one is active.
+  activePage:  '[data-app-shell-active-page="true"]',
+  // A conversation's transcript. The attribute value is the conversation
+  // id, or "local-chatgpt:<uuid>" for a chat whose id has not settled.
+  transcript:  "[data-chatgpt-conversation-selection-target]",
   // ChatGPT's own "omit this from a markdown copy" marker, on the action bar
   // above each code block. Better than the hashed class it sits next to.
   copyExclude: '[data-markdown-copy="exclude"]',
@@ -100,17 +114,44 @@ function findScrollableAncestor(el) {
   return document.documentElement;
 }
 
+// ── Scope ───────────────────────────────────────────────────────────────────
+
+// The conversation id in the URL (/c/<id>, also under /g/<gpt>/c/<id>), or
+// null on a page that has none yet.
+function conversationId() {
+  const m = location.pathname.match(/\/c\/([^/?#]+)/);
+  return m ? m[1] : null;
+}
+
+// The element holding this conversation's turns and nothing else: its
+// transcript on the active page, then on any page, then the active page.
+// The document is the last resort, for markup without app-shell pages.
+// Looked up on every use, since React may replace the node mid-climb.
+function transcriptRoot() {
+  const id = conversationId();
+  const page = document.querySelector(SELECTORS.activePage);
+  const byId = id
+    ? SELECTORS.transcript.slice(0, -1) + '="' + CSS.escape(id) + '"]'
+    : null;
+  return (page && byId && page.querySelector(byId))
+    || (page && page.querySelector(SELECTORS.transcript))
+    || (byId && document.querySelector(byId))
+    || page
+    || document;
+}
+
 // ── Unit identity ───────────────────────────────────────────────────────────
 
 // Which markup this page uses: "unit-key" (current) or "author-role" (legacy).
 function detectSchema() {
-  if (document.querySelector(SELECTORS.unit)) return "unit-key";
-  if (document.querySelector(SELECTORS.unitLegacy)) return "author-role";
+  const root = transcriptRoot();
+  if (root.querySelector(SELECTORS.unit)) return "unit-key";
+  if (root.querySelector(SELECTORS.unitLegacy)) return "author-role";
   return null;
 }
 
 function unitNodes(schema) {
-  return document.querySelectorAll(
+  return transcriptRoot().querySelectorAll(
     schema === "unit-key" ? SELECTORS.unit : SELECTORS.unitLegacy,
   );
 }
@@ -291,12 +332,14 @@ function turnsToArray(turns) {
 
 // ── Sweep ───────────────────────────────────────────────────────────────────
 
+// The scroll container of this conversation. The transcript sits inside it;
+// a querySelector from the document would return a hidden page's.
 function findScroller(schema) {
-  const named = document.querySelector(SELECTORS.scroller);
+  const root = transcriptRoot();
+  const named = (root.closest && root.closest(SELECTORS.scroller))
+    || root.querySelector(SELECTORS.scroller);
   if (named) return named;
-  const first = document.querySelector(
-    schema === "unit-key" ? SELECTORS.unit : SELECTORS.unitLegacy,
-  );
+  const first = unitNodes(schema)[0];
   return first ? findScrollableAncestor(first) : null;
 }
 
