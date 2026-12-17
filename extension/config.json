@@ -230,6 +230,7 @@
     { "name": "OPEN_INCOGNITO_TAB", "api": "chrome.tabs.create", "args-shape": "open-incognito-tab" },
     { "name": "FOCUS_TAB",          "api": "chrome.tabs.update", "args-shape": "focus-tab" },
     { "name": "CLOSE_TAB",          "api": "chrome.tabs.remove", "args-shape": "tab-id" },
+    { "name": "RELOAD_TAB",         "api": "chrome.tabs.reload", "args-shape": "reload-tab" },
     { "name": "MOVE_TAB",           "api": "chrome.tabs.move",   "args-shape": "move-tab" },
     { "name": "EVAL_IN_ACTIVE_TAB", "api": "chrome.userScripts.execute", "args-shape": "user-script" },
     { "name": "OBSERVE_REQUESTS",   "args-shape": "observe-requests" },

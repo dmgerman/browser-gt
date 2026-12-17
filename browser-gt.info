@@ -382,6 +382,10 @@ overlay showing the code about to run, with four buttons: *Deny*, *Allow
 once*, *Allow 1 hour*, *Allow this tab*.  30 seconds without a response
 counts as deny.
 
+   ‘RELOAD_TAB’ uses the same grant: it reloads only a tab that has
+granted permission (*Allow 1 hour* or *Allow this tab*; *Allow once*
+stores no grant), and is refused otherwise, without an overlay.
+
 
 File: browser-gt.info,  Node: The popup,  Next: Querying and controlling the browser from Emacs,  Prev: Per-tab eval consent,  Up: Top
 
@@ -413,9 +417,11 @@ built-in handler names cover the operations Emacs is most likely to
 need: ‘GET_ALL_TABS’ returns the current tab list, ‘GET_ACTIVE_TAB’
 returns the active tab of the currently focused window, ‘OPEN_TAB’
 creates a new tab at a given URL, ‘FOCUS_TAB’ switches to an existing
-tab, ‘CLOSE_TAB’ closes one, and ‘MOVE_TAB’ moves one to another
-position or window.  Each handler's payload keys and response shape are
-documented in ‘CONTRIBUTING.org’.
+tab, ‘CLOSE_TAB’ closes one, ‘RELOAD_TAB’ loads a tab's page again (only
+in a tab with eval consent, see *note Per-tab eval consent: Per-tab eval
+consent.), and ‘MOVE_TAB’ moves one to another position or window.  Each
+handler's payload keys and response shape are documented in
+‘CONTRIBUTING.org’.
 
      ;; List every open tab as title/url pairs
      (mapcar (lambda (tab) (cons (plist-get tab :title) (plist-get tab :url)))
@@ -1706,44 +1712,44 @@ Node: Right-click menu actions10596
 Node: Saving a ChatGPT conversation12143
 Node: Keyboard shortcuts13753
 Node: Per-tab eval consent14372
-Node: The popup14932
-Node: Querying and controlling the browser from Emacs15692
-Node: Observing the browser's requests17180
-Node: API Enumerating browsers and their tabs19686
-Node: Quick helpers25263
-Node: Client names and how they persist29207
-Node: Route URLs through browser-gt32080
-Node: Rewrite URLs before dispatch35570
-Node: Tab management38111
-Node: browser-gt-tab-jump -- completing-read jumper38689
-Node: browser-gt-tab-manager -- buffer view40714
-Ref: Moving tabs between windows45841
-Ref: Bookmarking a view47490
-Node: browser-gt-tab-manager-close-duplicates48556
-Node: Run JavaScript in any tab from Emacs49263
-Node: browser-gt-request49577
-Node: Minimal example53457
-Node: browser-gt-js source blocks54478
-Node: Setup57865
-Node: Requirements58149
-Node: Emacs60183
-Node: yt-dlp command lines65460
-Node: Chrome extension66991
-Node: Firefox extension67870
-Node: What works the same in both extensions68903
-Node: What differs69706
-Node: Customising70317
-Node: Security71034
-Node: Sending content from the Web browser to Emacs71875
-Node: Querying and controlling tabs from Emacs72663
-Node: Evaluating JavaScript in tabs73439
-Node: Observing requests74637
-Node: Pausing the bridge without uninstalling75323
-Node: The WebSocket itself75730
-Node: Troubleshooting76804
-Node: License78136
-Node: Info manual78317
-Node: Adding a new action or modifying the protocol79352
+Node: The popup15138
+Node: Querying and controlling the browser from Emacs15898
+Node: Observing the browser's requests17518
+Node: API Enumerating browsers and their tabs20024
+Node: Quick helpers25601
+Node: Client names and how they persist29545
+Node: Route URLs through browser-gt32418
+Node: Rewrite URLs before dispatch35908
+Node: Tab management38449
+Node: browser-gt-tab-jump -- completing-read jumper39027
+Node: browser-gt-tab-manager -- buffer view41052
+Ref: Moving tabs between windows46179
+Ref: Bookmarking a view47828
+Node: browser-gt-tab-manager-close-duplicates48894
+Node: Run JavaScript in any tab from Emacs49601
+Node: browser-gt-request49915
+Node: Minimal example53795
+Node: browser-gt-js source blocks54816
+Node: Setup58203
+Node: Requirements58487
+Node: Emacs60521
+Node: yt-dlp command lines65798
+Node: Chrome extension67329
+Node: Firefox extension68208
+Node: What works the same in both extensions69241
+Node: What differs70044
+Node: Customising70655
+Node: Security71372
+Node: Sending content from the Web browser to Emacs72213
+Node: Querying and controlling tabs from Emacs73001
+Node: Evaluating JavaScript in tabs73777
+Node: Observing requests74975
+Node: Pausing the bridge without uninstalling75661
+Node: The WebSocket itself76068
+Node: Troubleshooting77142
+Node: License78474
+Node: Info manual78655
+Node: Adding a new action or modifying the protocol79690
 
 End Tag Table
 

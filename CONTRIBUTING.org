@@ -227,6 +227,7 @@ org-capture templates: =(browser-gt-get-url)=,
 | =OPEN_INCOGNITO_TAB= | =:url=                           | created Tab (reuses an existing incognito window or creates one) |
 | =FOCUS_TAB=          | =:id=, optional =:focusWindow=     | ={:status "ok"}=                        |
 | =CLOSE_TAB=          | =:id=                            | =null=                                  |
+| =RELOAD_TAB=         | =:id=                            | =null=; loads the tab's page again; refused unless the tab has eval consent |
 | =MOVE_TAB=           | =:id=, =:index= (-1 = end), optional =:windowId= | the moved =Tab= (its =:index= / =:windowId= are where it landed) |
 | =EVAL_IN_ACTIVE_TAB= | =:code=, optional =:world=, =:tabId= | =:result= = array of =InjectionResult=    |
 | =OBSERVE_REQUESTS=   | =:id=, =:urls=, optional =:types=, =:tabId=, =:initiator=, =:contentType=, =:url= | =(:status "ok" :id ID)=; replaces an observer with the same id |

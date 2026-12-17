@@ -266,6 +266,26 @@ const SHAPE_ADAPTERS = {
       id);
   },
 
+  // { id: 123 } -> chrome.tabs.reload(123): load the tab's page again.
+  // Only in a tab with eval consent (granted for an hour or for the
+  // tab): reloading discards the page's state, so Emacs may do it only
+  // where the user has already let it act on the page.  No overlay is
+  // shown; the request is refused.
+  async "reload-tab"(payload) {
+    if (!payload || payload.id === undefined) {
+      throw new Error("reload-tab: payload.id required");
+    }
+    const id = coerceTabId(payload.id, "reload-tab");
+    if (!(await tabHasConsent(id))) {
+      throw new Error(`reload-tab: tab ${id} has no consent; grant it `
+                      + "(Allow 1 hour or Allow this tab) and try again");
+    }
+    return await safeTabsCall(
+      () => api.tabs.reload(id),
+      `tabs.reload(${id})`,
+      id);
+  },
+
   // { id: 123, index: 0, windowId?: 7 } -> chrome.tabs.move(123, {...})
   //
   // INDEX is the zero-based position inside the target window; -1

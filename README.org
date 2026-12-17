@@ -251,6 +251,10 @@ overlay showing the code about to run, with four buttons: *Deny*,
 *Allow once*, *Allow 1 hour*, *Allow this tab*.  30 seconds without
 a response counts as deny.
 
+=RELOAD_TAB= uses the same grant: it reloads only a tab that has
+granted permission (*Allow 1 hour* or *Allow this tab*; *Allow once*
+stores no grant), and is refused otherwise, without an overlay.
+
 * The popup
 
 #+caption: The browser extension popup
@@ -276,8 +280,10 @@ exposes.  The built-in handler names cover the operations Emacs is
 most likely to need: =GET_ALL_TABS= returns the current tab list,
 =GET_ACTIVE_TAB= returns the active tab of the currently focused
 window, =OPEN_TAB= creates a new tab at a given URL, =FOCUS_TAB=
-switches to an existing tab, =CLOSE_TAB= closes one, and
-=MOVE_TAB= moves one to another position or window.  Each
+switches to an existing tab, =CLOSE_TAB= closes one, =RELOAD_TAB=
+loads a tab's page again (only in a tab with eval consent, see
+[[*Per-tab eval consent][Per-tab eval consent]]), and =MOVE_TAB= moves one to another position
+or window.  Each
 handler's payload keys and response shape are documented in
 =CONTRIBUTING.org=.
 
