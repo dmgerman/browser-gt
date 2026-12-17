@@ -398,16 +398,21 @@ function resolveApi(path) {
   // walks the cross-browser shim so the same path works in Firefox.
   const parts = path.split(".").slice(1);
   let cursor = api;
+  let owner = null;
   for (const segment of parts) {
     if (cursor == null || typeof cursor !== "object") {
       throw new Error(`api path not reachable: ${path} (broke at '${segment}')`);
     }
+    owner = cursor;
     cursor = cursor[segment];
   }
   if (typeof cursor !== "function") {
     throw new Error(`api path does not resolve to a function: ${path}`);
   }
-  return cursor;
+  // Bound to the object it was found on, as a direct call would be:
+  // some APIs (chrome.storage.session.get) throw "Illegal invocation"
+  // when called detached.
+  return cursor.bind(owner);
 }
 
 function pickArgs(handler, payload) {
