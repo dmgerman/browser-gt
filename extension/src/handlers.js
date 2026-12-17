@@ -23,6 +23,7 @@
 import { ensureConsent, tabHasConsent } from "./consent.js";
 import { evalAvailable, evalUnavailableMessage, evalInTab } from "./eval-impl.js";
 import { activeTabTimestamp } from "./focus-tracker.js";
+import { observeRequests, unobserveRequests } from "./request-observer.js";
 import {
   assertTabExists,
   clearLastError,
@@ -109,6 +110,15 @@ const SHAPE_ADAPTERS = {
   // `browser-gt-timing-ping-start'.
   async "ping"(payload) {
     return { status: "ok", echo: payload ?? null };
+  },
+
+  // Request observers: see request-observer.js.
+  async "observe-requests"(payload) {
+    return await observeRequests(payload);
+  },
+
+  async "unobserve-requests"(payload) {
+    return await unobserveRequests(payload);
   },
 
   // { url: "..." } -> creates a tab in an incognito window.  If an

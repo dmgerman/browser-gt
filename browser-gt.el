@@ -44,6 +44,8 @@
 ;;   ORG_CAPTURE       -- org-capture (template key configurable)
 ;;   ORG_ROAM_CAPTURE  -- standard org-roam-capture
 ;;   EWW               -- open URL in eww
+;;   REQUEST_OBSERVED  -- a request seen by an observer; see
+;;                        `browser-gt-observe-requests'
 ;;
 ;; Per-feature backends register additional handlers:
 ;;
@@ -74,7 +76,7 @@
 (declare-function org-roam-capture-    "ext:org-roam" (&rest args))
 (declare-function org-roam-node-create "ext:org-roam" (&rest args))
 
-(defconst browser-gt-version "0.96"
+(defconst browser-gt-version "0.96m"
   "Current version of the browser-gt package.")
 
 ;;;###autoload
@@ -2206,6 +2208,79 @@ Uses `browser-gt-org-capture-key' if set, otherwise prompts interactively."
 (browser-gt-register-handler "ORG_CAPTURE"      #'browser-gt--handle-org-capture)
 (browser-gt-register-handler "ORG_ROAM_CAPTURE" #'browser-gt--handle-org-roam-capture)
 (browser-gt-register-handler "EWW"              #'browser-gt--handle-eww)
+
+;; ── Request observers ───────────────────────────────────────────────────────
+;;
+;; An observer asks the extension to report the requests that match a
+;; filter: for each response whose headers arrive, the extension sends
+;; REQUEST_OBSERVED with the request's metadata, and the observer's
+;; callback is called with it.  Bodies are never read.  The extension
+;; side is extension/src/request-observer.js.
+
+(defvar browser-gt--request-observers nil
+  "Alist mapping observer id (string) to its callback.")
+
+(defun browser-gt-observe-requests (filter callback &optional client)
+  "Report the browser's requests matching FILTER to CALLBACK.
+FILTER is a plist:
+
+  :urls        list of match patterns (required), as in
+               \"https://*.example.com/*\"
+  :types       list of request types, as in \"xmlhttprequest\"
+  :tabId       only the requests of this tab
+  :initiator   regexp (JavaScript syntax) the requesting origin matches
+  :contentType regexp the response's content type matches
+  :url         regexp the URL matches
+
+CALLBACK is called with a plist for each matching response: :observer
+\(the id), :url, :method, :type, :tabId, :frameId, :initiator,
+:statusCode, :contentType, :contentLength and :timeStamp
+\(milliseconds since the epoch).  It is called from the WebSocket
+dispatcher, so it must not call `browser-gt-request'; use
+`browser-gt-request-async' or a timer instead.
+
+Return the observer's id, for `browser-gt-unobserve-requests'.
+Signal an error if the browser does not accept the observer.  CLIENT
+names the browser, as in `browser-gt-request'."
+  (let* ((id (concat "observer-" (browser-gt--new-request-id)))
+         (payload (append (list :id id)
+                          (cl-loop for (key value) on filter by #'cddr
+                                   append (list key (if (memq key '(:urls :types))
+                                                        (vconcat value)
+                                                      value)))))
+         (response (browser-gt-request "OBSERVE_REQUESTS" payload client)))
+    (unless (equal (plist-get response :status) "ok")
+      (error "Browser-gt: observer not accepted: %s"
+             (or (plist-get response :message) response)))
+    (setq browser-gt--request-observers
+          (cons (cons id callback) browser-gt--request-observers))
+    id))
+
+(defun browser-gt-unobserve-requests (id &optional client)
+  "Remove the request observer ID made by `browser-gt-observe-requests'.
+CLIENT names the browser, as in `browser-gt-request'."
+  (setq browser-gt--request-observers
+        (cl-remove-if (lambda (c) (equal (car c) id))
+                      browser-gt--request-observers))
+  (browser-gt-request "UNOBSERVE_REQUESTS" (list :id id) client))
+
+(defun browser-gt--handle-request-observed (payload)
+  "Pass the request in PAYLOAD to its observer's callback.
+Answer \"unknown-observer\" when the observer is not known here (Emacs
+was restarted since it was made), so the extension removes it."
+  (let ((callback (cdr (assoc (plist-get payload :observer)
+                              browser-gt--request-observers))))
+    (if (null callback)
+        '(:status "unknown-observer")
+      (condition-case err
+          (funcall callback payload)
+        (error
+         (browser-gt--warn "request observer %s failed: %s"
+                           (plist-get payload :observer)
+                           (error-message-string err))))
+      '(:status "ok"))))
+
+(browser-gt-register-handler "REQUEST_OBSERVED" #'browser-gt--handle-request-observed)
 
 ;; ── Emacs-side quick helpers ────────────────────────────────────────────────
 ;;

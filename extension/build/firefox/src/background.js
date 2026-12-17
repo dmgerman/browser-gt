@@ -34,6 +34,7 @@ import { readOrCreateIdentity } from "./identity.js";
 import { initFocusTracking } from "./focus-tracker.js";
 import { stamp } from "./log-stamp.js";
 import { formatMarks } from "./handlers.js";
+import { initRequestObserver } from "./request-observer.js";
 
 initFocusTracking();
 
@@ -95,7 +96,7 @@ const client = startWebSocketClient({
   onIncomingRequest: dispatchWithTiming,
 });
 
-initRouter({
+const transport = {
   sendRequest: (name, payload) => client.sendRequest(name, payload),
   reconnect:   () => {
     client.reconnect();
@@ -103,4 +104,7 @@ initRouter({
   },
   getStatus:   () => ({ status: client.getStatus(),
                         client: client.getClientName() }),
-});
+};
+
+initRouter(transport);
+initRequestObserver(transport);

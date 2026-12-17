@@ -293,6 +293,53 @@ handler's payload keys and response shape are documented in
 (browser-gt-request "OPEN_TAB" '(:url "https://example.com"))
 #+end_src
 
+** Observing the browser's requests
+
+=browser-gt-observe-requests= asks the extension to report the
+requests the browser makes that match a filter.  For each matching
+response, when its headers arrive, the extension sends Emacs the
+request's metadata, and the function given as the callback is called
+with it.  The extension never reads a request's or a response's
+body; Emacs can fetch a reported URL itself if it needs the content.
+
+This is how Emacs can find a file a page fetches with its own
+scripts, such as a subtitle file, which appears neither in the page's
+HTML nor (after the page has made a few hundred requests) in its
+resource list.
+
+The filter is a plist.  =:urls= is required: a list of match patterns
+(=https://*.example.com/*=), as in a Web browser extension's manifest.
+The other keys narrow it further: =:types= (a list of request types,
+such as ="xmlhttprequest"=), =:tabId=, and three regular expressions
+(JavaScript syntax) on the requesting origin (=:initiator=), the
+response's content type (=:contentType=) and the URL (=:url=).
+
+#+begin_src emacs-lisp
+;; Report the XML files that pages on example.com fetch from its CDN.
+(setq my-observer
+      (browser-gt-observe-requests
+       '(:urls ("https://cdn.example.com/*")
+         :initiator "example\\.com" :contentType "xml")
+       (lambda (event)
+         (message "%s %s" (plist-get event :contentType) (plist-get event :url)))))
+
+;; Stop.
+(browser-gt-unobserve-requests my-observer)
+#+end_src
+
+The callback receives =:observer= (the id), =:url=, =:method=, =:type=,
+=:tabId=, =:frameId=, =:initiator=, =:statusCode=, =:contentType=,
+=:contentLength= and =:timeStamp=.  It runs while Emacs is handling
+the extension's message, so it must not call =browser-gt-request=
+(which waits for a reply); use =browser-gt-request-async= or a timer.
+
+Observers last until they are removed or the browser quits.  When
+Emacs is restarted it no longer knows its observers; the next report
+of each is answered as unknown, and the extension removes it.  In
+Chrome, the extension's background worker is kept running while an
+observer exists, because Chrome does not deliver requests to an
+extension whose worker has stopped.
+
 ** API: Enumerating browsers and their tabs
 
 Four stable, higher-level functions sit on top of the raw request
@@ -1316,6 +1363,17 @@ capability:
    once*, *Allow 1 hour*, or *Allow this tab*.  The toolbar icon
    turns red on tabs with active consent, and the popup lists every
    consented tab with per-row revocation.
+
+** Observing requests
+
+=OBSERVE_REQUESTS= (=browser-gt-observe-requests=) lets elisp running
+in Emacs see the URL, type, status, content type and length of the
+requests that match the filter it gives, in every tab, without a
+prompt.  This uses the browser's =webRequest= permission, in
+observe-only mode: the extension cannot change or block a request,
+and it reads no request or response body.  The capability is similar
+to reading the tab list: it shows which addresses the browser
+contacts.
 
 ** Pausing the bridge without uninstalling
 

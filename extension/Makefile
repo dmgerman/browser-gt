@@ -47,6 +47,7 @@ SHARED_FILES := config.json \
                 src/stale-tab.js \
                 src/payload.js \
                 src/consent.js \
+                src/request-observer.js \
                 src/popup.js \
                 src/options.js \
                 src/content.js \

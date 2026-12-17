@@ -19,7 +19,7 @@
   "extensionTargets": {
     "chrome": {
       "manifest_version": 3,
-      "version_name": "0.96",
+      "version_name": "0.96m",
       "permissions": [
         "activeTab",
         "contextMenus",
@@ -28,7 +28,8 @@
         "scripting",
         "storage",
         "tabs",
-        "userScripts"
+        "userScripts",
+        "webRequest"
       ],
       "host_permissions": [
         "ws://127.0.0.1:9130/*",
@@ -59,6 +60,7 @@
         "notifications",
         "storage",
         "tabs",
+        "webRequest",
         "<all_urls>"
       ],
       "background": {
@@ -229,7 +231,9 @@
     { "name": "FOCUS_TAB",          "api": "chrome.tabs.update", "args-shape": "focus-tab" },
     { "name": "CLOSE_TAB",          "api": "chrome.tabs.remove", "args-shape": "tab-id" },
     { "name": "MOVE_TAB",           "api": "chrome.tabs.move",   "args-shape": "move-tab" },
-    { "name": "EVAL_IN_ACTIVE_TAB", "api": "chrome.userScripts.execute", "args-shape": "user-script" }
+    { "name": "EVAL_IN_ACTIVE_TAB", "api": "chrome.userScripts.execute", "args-shape": "user-script" },
+    { "name": "OBSERVE_REQUESTS",   "args-shape": "observe-requests" },
+    { "name": "UNOBSERVE_REQUESTS", "args-shape": "unobserve-requests" }
   ],
 
   "contentScripts": [

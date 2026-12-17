@@ -12,7 +12,7 @@
     "128": "icons/icon128.png"
   },
   "manifest_version": 3,
-  "version_name": "0.96",
+  "version_name": "0.96m",
   "permissions": [
     "activeTab",
     "contextMenus",
@@ -21,7 +21,8 @@
     "scripting",
     "storage",
     "tabs",
-    "userScripts"
+    "userScripts",
+    "webRequest"
   ],
   "host_permissions": [
     "ws://127.0.0.1:9130/*",

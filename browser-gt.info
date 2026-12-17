@@ -57,7 +57,7 @@ auto-reconnects, so restarting Emacs is non-disruptive.  Setup for each
 side is below.
 
    Security has been a major concern in the design of this module.
-Please see *note Security:: below for more information.
+Please see *note Security: Security. below for more information.
 
    ‘browser-gt’ was inspired by spookfox
 (https://github.com/bitspook/spookfox), a similar Emacs/Firefox
@@ -100,6 +100,7 @@ Right-click menu actions
 
 Querying and controlling the browser from Emacs
 
+* Observing the browser's requests::
 * API Enumerating browsers and their tabs::
 * Quick helpers::
 * Client names and how they persist::
@@ -141,6 +142,7 @@ Security
 * Sending content from the Web browser to Emacs::
 * Querying and controlling tabs from Emacs::
 * Evaluating JavaScript in tabs::
+* Observing requests::
 * Pausing the bridge without uninstalling::
 * The WebSocket itself::
 
@@ -278,9 +280,9 @@ File: browser-gt.info,  Node: In Emacs,  Next: Extensibility,  Prev: In the Web 
      active tab and return the value into the org buffer.
    • An elisp API to query and control the browser: list tabs, focus,
      open, close, evaluate JS with a return value.  See the section
-     *note Querying and controlling the browser from Emacs:: below and
-     the source of ‘browser-gt-tab-manager’ for realistic usage
-     examples.
+     *note Querying and controlling the browser from Emacs: Querying and
+     controlling the browser from Emacs. below and the source of
+     ‘browser-gt-tab-manager’ for realistic usage examples.
 
 
 File: browser-gt.info,  Node: Extensibility,  Prev: In Emacs,  Up: Features
@@ -427,6 +429,7 @@ documented in ‘CONTRIBUTING.org’.
 
 * Menu:
 
+* Observing the browser's requests::
 * API Enumerating browsers and their tabs::
 * Quick helpers::
 * Client names and how they persist::
@@ -434,9 +437,59 @@ documented in ‘CONTRIBUTING.org’.
 * Tab management::
 
 
-File: browser-gt.info,  Node: API Enumerating browsers and their tabs,  Next: Quick helpers,  Up: Querying and controlling the browser from Emacs
+File: browser-gt.info,  Node: Observing the browser's requests,  Next: API Enumerating browsers and their tabs,  Up: Querying and controlling the browser from Emacs
 
-7.1 API: Enumerating browsers and their tabs
+7.1 Observing the browser's requests
+====================================
+
+‘browser-gt-observe-requests’ asks the extension to report the requests
+the browser makes that match a filter.  For each matching response, when
+its headers arrive, the extension sends Emacs the request's metadata,
+and the function given as the callback is called with it.  The extension
+never reads a request's or a response's body; Emacs can fetch a reported
+URL itself if it needs the content.
+
+   This is how Emacs can find a file a page fetches with its own
+scripts, such as a subtitle file, which appears neither in the page's
+HTML nor (after the page has made a few hundred requests) in its
+resource list.
+
+   The filter is a plist.  ‘:urls’ is required: a list of match patterns
+(‘https://*.example.com/*’), as in a Web browser extension's manifest.
+The other keys narrow it further: ‘:types’ (a list of request types,
+such as ‘"xmlhttprequest"’), ‘:tabId’, and three regular expressions
+(JavaScript syntax) on the requesting origin (‘:initiator’), the
+response's content type (‘:contentType’) and the URL (‘:url’).
+
+     ;; Report the XML files that pages on example.com fetch from its CDN.
+     (setq my-observer
+           (browser-gt-observe-requests
+            '(:urls ("https://cdn.example.com/*")
+              :initiator "example\\.com" :contentType "xml")
+            (lambda (event)
+              (message "%s %s" (plist-get event :contentType) (plist-get event :url)))))
+
+     ;; Stop.
+     (browser-gt-unobserve-requests my-observer)
+
+   The callback receives ‘:observer’ (the id), ‘:url’, ‘:method’,
+‘:type’, ‘:tabId’, ‘:frameId’, ‘:initiator’, ‘:statusCode’,
+‘:contentType’, ‘:contentLength’ and ‘:timeStamp’.  It runs while Emacs
+is handling the extension's message, so it must not call
+‘browser-gt-request’ (which waits for a reply); use
+‘browser-gt-request-async’ or a timer.
+
+   Observers last until they are removed or the browser quits.  When
+Emacs is restarted it no longer knows its observers; the next report of
+each is answered as unknown, and the extension removes it.  In Chrome,
+the extension's background worker is kept running while an observer
+exists, because Chrome does not deliver requests to an extension whose
+worker has stopped.
+
+
+File: browser-gt.info,  Node: API Enumerating browsers and their tabs,  Next: Quick helpers,  Prev: Observing the browser's requests,  Up: Querying and controlling the browser from Emacs
+
+7.2 API: Enumerating browsers and their tabs
 ============================================
 
 Four stable, higher-level functions sit on top of the raw request layer
@@ -540,13 +593,13 @@ nor between a private and a normal window.
          (browser-gt-move-tab tab -1 target)))
 
    The tab manager uses these functions internally; see *note Tab
-management:: below for how the aggregated view is presented
-interactively.
+management: Tab management. below for how the aggregated view is
+presented interactively.
 
 
 File: browser-gt.info,  Node: Quick helpers,  Next: Client names and how they persist,  Prev: API Enumerating browsers and their tabs,  Up: Querying and controlling the browser from Emacs
 
-7.2 Quick helpers
+7.3 Quick helpers
 =================
 
 These convenience commands wrap the most common
@@ -600,7 +653,7 @@ time by passing the client name explicitly:
 
 File: browser-gt.info,  Node: Client names and how they persist,  Next: Route URLs through browser-gt,  Prev: Quick helpers,  Up: Querying and controlling the browser from Emacs
 
-7.3 Client names and how they persist
+7.4 Client names and how they persist
 =====================================
 
 Each connected browser announces itself with a ‘CLIENT_HELLO’ frame
@@ -652,7 +705,7 @@ only matters as a safety net for the default case.
 
 File: browser-gt.info,  Node: Route URLs through browser-gt,  Next: Tab management,  Prev: Client names and how they persist,  Up: Querying and controlling the browser from Emacs
 
-7.4 Route URLs through browser-gt
+7.5 Route URLs through browser-gt
 =================================
 
 ‘browser-gt-url-handler’ provides ‘browser-gt-browse-url’, a function
@@ -722,7 +775,7 @@ normal tab so the URL still reaches the user.
 
 File: browser-gt.info,  Node: Rewrite URLs before dispatch,  Up: Route URLs through browser-gt
 
-7.4.1 Rewrite URLs before dispatch
+7.5.1 Rewrite URLs before dispatch
 ----------------------------------
 
 ‘browser-gt-browse-url-preprocess-functions’ is an abnormal hook of
@@ -775,7 +828,7 @@ decode (with a small cap) if that matters in your mail flow.
 
 File: browser-gt.info,  Node: Tab management,  Prev: Route URLs through browser-gt,  Up: Querying and controlling the browser from Emacs
 
-7.5 Tab management
+7.6 Tab management
 ==================
 
 Two entry points, same underlying tab list.  Both aggregate tabs from
@@ -792,7 +845,7 @@ prefix argument or a keystroke instead.
 
 File: browser-gt.info,  Node: browser-gt-tab-jump -- completing-read jumper,  Next: browser-gt-tab-manager -- buffer view,  Up: Tab management
 
-7.5.1 ‘browser-gt-tab-jump’ - completing-read jumper
+7.6.1 ‘browser-gt-tab-jump’ - completing-read jumper
 ----------------------------------------------------
 
 Reads a tab via the minibuffer.  Each candidate renders as ‘[CLIENT
@@ -832,7 +885,7 @@ as the optional ‘CLIENTS’ argument.
 
 File: browser-gt.info,  Node: browser-gt-tab-manager -- buffer view,  Next: browser-gt-tab-manager-close-duplicates,  Prev: browser-gt-tab-jump -- completing-read jumper,  Up: Tab management
 
-7.5.2 ‘browser-gt-tab-manager’ - buffer view
+7.6.2 ‘browser-gt-tab-manager’ - buffer view
 --------------------------------------------
 
 Opens ‘*browser-gt-tab-manager*’ in ‘browser-gt-tab-manager-mode’ (a
@@ -977,7 +1030,7 @@ existing bookmark is overwritten during a batch.
 
 File: browser-gt.info,  Node: browser-gt-tab-manager-close-duplicates,  Prev: browser-gt-tab-manager -- buffer view,  Up: Tab management
 
-7.5.3 ‘browser-gt-tab-manager-close-duplicates’
+7.6.3 ‘browser-gt-tab-manager-close-duplicates’
 -----------------------------------------------
 
 Sweeps duplicate tabs across every connected browser in a single
@@ -1475,6 +1528,7 @@ features you want to use:
 * Sending content from the Web browser to Emacs::
 * Querying and controlling tabs from Emacs::
 * Evaluating JavaScript in tabs::
+* Observing requests::
 * Pausing the bridge without uninstalling::
 * The WebSocket itself::
 
@@ -1508,7 +1562,7 @@ own buffer list - appropriate to the trust you already place in your
 editor.  No additional browser permissions are required.
 
 
-File: browser-gt.info,  Node: Evaluating JavaScript in tabs,  Next: Pausing the bridge without uninstalling,  Prev: Querying and controlling tabs from Emacs,  Up: Security
+File: browser-gt.info,  Node: Evaluating JavaScript in tabs,  Next: Observing requests,  Prev: Querying and controlling tabs from Emacs,  Up: Security
 
 10.3 Evaluating JavaScript in tabs
 ==================================
@@ -1532,9 +1586,23 @@ capability:
      consented tab with per-row revocation.
 
 
-File: browser-gt.info,  Node: Pausing the bridge without uninstalling,  Next: The WebSocket itself,  Prev: Evaluating JavaScript in tabs,  Up: Security
+File: browser-gt.info,  Node: Observing requests,  Next: Pausing the bridge without uninstalling,  Prev: Evaluating JavaScript in tabs,  Up: Security
 
-10.4 Pausing the bridge without uninstalling
+10.4 Observing requests
+=======================
+
+‘OBSERVE_REQUESTS’ (‘browser-gt-observe-requests’) lets elisp running in
+Emacs see the URL, type, status, content type and length of the requests
+that match the filter it gives, in every tab, without a prompt.  This
+uses the browser's ‘webRequest’ permission, in observe-only mode: the
+extension cannot change or block a request, and it reads no request or
+response body.  The capability is similar to reading the tab list: it
+shows which addresses the browser contacts.
+
+
+File: browser-gt.info,  Node: Pausing the bridge without uninstalling,  Next: The WebSocket itself,  Prev: Observing requests,  Up: Security
+
+10.5 Pausing the bridge without uninstalling
 ============================================
 
 Turn Developer mode off in ‘chrome://extensions’.  The extension stops,
@@ -1544,7 +1612,7 @@ connected" if it is invoked.
 
 File: browser-gt.info,  Node: The WebSocket itself,  Prev: Pausing the bridge without uninstalling,  Up: Security
 
-10.5 The WebSocket itself
+10.6 The WebSocket itself
 =========================
 
 The Emacs side binds the WebSocket server to ‘127.0.0.1’ explicitly, not
@@ -1629,51 +1697,53 @@ YouTube PoToken gating, etc.)  see ‘ai/gotchas.md’.
 
 Tag Table:
 Node: Top247
-Node: Quick setup4272
-Node: Features6424
-Node: In the Web browser6616
-Node: In Emacs7546
-Node: Extensibility10190
-Node: Right-click menu actions10479
-Node: Saving a ChatGPT conversation12026
-Node: Keyboard shortcuts13636
-Node: Per-tab eval consent14255
-Node: The popup14815
-Node: Querying and controlling the browser from Emacs15575
-Node: API Enumerating browsers and their tabs17026
-Node: Quick helpers22547
-Node: Client names and how they persist26491
-Node: Route URLs through browser-gt29364
-Node: Rewrite URLs before dispatch32854
-Node: Tab management35395
-Node: browser-gt-tab-jump -- completing-read jumper35973
-Node: browser-gt-tab-manager -- buffer view37998
-Ref: Moving tabs between windows43125
-Ref: Bookmarking a view44774
-Node: browser-gt-tab-manager-close-duplicates45840
-Node: Run JavaScript in any tab from Emacs46547
-Node: browser-gt-request46861
-Node: Minimal example50741
-Node: browser-gt-js source blocks51762
-Node: Setup55149
-Node: Requirements55433
-Node: Emacs57467
-Node: yt-dlp command lines62744
-Node: Chrome extension64275
-Node: Firefox extension65154
-Node: What works the same in both extensions66187
-Node: What differs66990
-Node: Customising67601
-Node: Security68318
-Node: Sending content from the Web browser to Emacs69136
-Node: Querying and controlling tabs from Emacs69924
-Node: Evaluating JavaScript in tabs70700
-Node: Pausing the bridge without uninstalling71919
-Node: The WebSocket itself72337
-Node: Troubleshooting73411
-Node: License74743
-Node: Info manual74924
-Node: Adding a new action or modifying the protocol75959
+Node: Quick setup4341
+Node: Features6493
+Node: In the Web browser6685
+Node: In Emacs7615
+Node: Extensibility10307
+Node: Right-click menu actions10596
+Node: Saving a ChatGPT conversation12143
+Node: Keyboard shortcuts13753
+Node: Per-tab eval consent14372
+Node: The popup14932
+Node: Querying and controlling the browser from Emacs15692
+Node: Observing the browser's requests17180
+Node: API Enumerating browsers and their tabs19686
+Node: Quick helpers25263
+Node: Client names and how they persist29207
+Node: Route URLs through browser-gt32080
+Node: Rewrite URLs before dispatch35570
+Node: Tab management38111
+Node: browser-gt-tab-jump -- completing-read jumper38689
+Node: browser-gt-tab-manager -- buffer view40714
+Ref: Moving tabs between windows45841
+Ref: Bookmarking a view47490
+Node: browser-gt-tab-manager-close-duplicates48556
+Node: Run JavaScript in any tab from Emacs49263
+Node: browser-gt-request49577
+Node: Minimal example53457
+Node: browser-gt-js source blocks54478
+Node: Setup57865
+Node: Requirements58149
+Node: Emacs60183
+Node: yt-dlp command lines65460
+Node: Chrome extension66991
+Node: Firefox extension67870
+Node: What works the same in both extensions68903
+Node: What differs69706
+Node: Customising70317
+Node: Security71034
+Node: Sending content from the Web browser to Emacs71875
+Node: Querying and controlling tabs from Emacs72663
+Node: Evaluating JavaScript in tabs73439
+Node: Observing requests74637
+Node: Pausing the bridge without uninstalling75323
+Node: The WebSocket itself75730
+Node: Troubleshooting76804
+Node: License78136
+Node: Info manual78317
+Node: Adding a new action or modifying the protocol79352
 
 End Tag Table
 

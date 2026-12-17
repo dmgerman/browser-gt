@@ -31,6 +31,7 @@ import { readOrCreateIdentity } from "./identity.js";
 import { initFocusTracking } from "./focus-tracker.js";
 import { stamp } from "./log-stamp.js";
 import { formatMarks } from "./handlers.js";
+import { initRequestObserver } from "./request-observer.js";
 
 initFocusTracking();
 
@@ -237,6 +238,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   try {
     await ensureOffscreen();
     await initRouter(transport);
+    await initRequestObserver(transport);
   } catch (e) {
     log("boot failed:", e);
   }

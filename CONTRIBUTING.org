@@ -211,6 +211,7 @@ imports of un-listed files but not contentScripts entries themselves).
 | =CHATGPT=            | url, title, turns       | Save conversation to =browser-gt-chatgpt-dir=          |
 | =YOUTUBE=            | url, title, text, raise | Capture into =browser-gt-youtube-videos-file=          |
 | =YOUTUBE_TRANSCRIPT= | url, title, raise       | Save transcript to =browser-gt-youtube-transcript-dir= |
+| =REQUEST_OBSERVED=   | observer, url, method, type, tabId, frameId, initiator, statusCode, contentType, contentLength, timeStamp | Call the observer's callback; answers =unknown-observer= if Emacs has no such observer |
 
 Capture handlers also prime three dynamic vars consumable from
 org-capture templates: =(browser-gt-get-url)=,
@@ -228,6 +229,8 @@ org-capture templates: =(browser-gt-get-url)=,
 | =CLOSE_TAB=          | =:id=                            | =null=                                  |
 | =MOVE_TAB=           | =:id=, =:index= (-1 = end), optional =:windowId= | the moved =Tab= (its =:index= / =:windowId= are where it landed) |
 | =EVAL_IN_ACTIVE_TAB= | =:code=, optional =:world=, =:tabId= | =:result= = array of =InjectionResult=    |
+| =OBSERVE_REQUESTS=   | =:id=, =:urls=, optional =:types=, =:tabId=, =:initiator=, =:contentType=, =:url= | =(:status "ok" :id ID)=; replaces an observer with the same id |
+| =UNOBSERVE_REQUESTS= | =:id=                            | =(:status "ok" :removed BOOL)=          |
 
 =InjectionResult= is =(:documentId "..." :frameId 0 :result <value>)=.
 
@@ -284,6 +287,8 @@ in =extension/src/handlers.js= and reference it via =args-shape=.
 | =(browser-gt-request NAME PAYLOAD &optional CLIENT)=                | Sync.  Blocks with =accept-process-output=.  Do not call from inside a WS callback. |
 | =(browser-gt-request-async NAME PAYLOAD CALLBACK &optional CLIENT)= | Async.  Returns request id.  Always safe.                                         |
 | =(browser-gt-register-handler NAME FN)=                             | Register a browser → Emacs handler.  Overwrites on duplicate.                     |
+| =(browser-gt-observe-requests FILTER CALLBACK &optional CLIENT)=    | Report matching requests to CALLBACK (REQUEST_OBSERVED).  Returns the observer id. |
+| =(browser-gt-unobserve-requests ID &optional CLIENT)=               | Remove an observer.                                                               |
 | =(browser-gt-connected-clients)=                                    | List of currently connected client names (newest first).                          |
 | =(browser-gt-defer FN &rest ARGS)=                                  | Schedule FN to run on the next idle tick — for respond-fast-then-defer.           |
 
@@ -322,6 +327,19 @@ code)=.  The first eval on a tab displays the in-page overlay; the
 result is stored in =chrome.storage.session= keyed by tab id, with an
 expiry field (=null= = until tab close, ms epoch = expires at that
 time).
+
+** =request-observer.js= — request observers
+
+The =observe-requests= and =unobserve-requests= shape adapters call
+it.  Each observer gets its own =webRequest.onHeadersReceived=
+listener, registered with the observer's URL patterns and types; the
+regexps are checked in the listener.  Matching responses are sent to
+Emacs as =REQUEST_OBSERVED= on the transport each background passes to
+=initRequestObserver=.  Observers are mirrored in
+=storage.session= (key =browserGtRequestObservers=) and installed again
+when the background starts.  While one exists, a 20 s interval calls
+=runtime.getPlatformInfo= so Chrome's service worker does not idle
+out: listeners added at run time are not called while it is asleep.
 
 ** Build pipeline
 
