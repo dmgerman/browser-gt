@@ -93,22 +93,58 @@ document.getElementById("reconnect").addEventListener("click", async () => {
 optionsLink.addEventListener("click", () => api.runtime.openOptionsPage());
 
 // ── Consent panel (this tab) ────────────────────────────────────────────────
+//
+// A grant covers one site in one tab (see consent.js).  The line names
+// the site the tab shows and its grant; under it, the tab's grants for
+// other sites, each with its own Revoke.
 
 const stateEl   = document.getElementById("consent-state");
 const buttonsEl = document.getElementById("consent-buttons");
+const sitesEl   = document.getElementById("consent-sites");
 
-function describeConsent({ state, expiry }) {
-  if (state !== "granted") return { text: "Not granted", cls: "absent" };
-  if (expiry == null) return { text: "Allowed until tab closes", cls: "granted" };
-  const remaining = expiry - Date.now();
-  if (remaining <= 0) return { text: "Not granted", cls: "absent" };
-  const mins = Math.ceil(remaining / 60000);
-  return {
-    text: mins >= 60
-      ? `Allowed (${(mins / 60).toFixed(1)} h left)`
-      : `Allowed (${mins} min left)`,
-    cls: "granted",
-  };
+// "https://www.netflix.com" -> "www.netflix.com"; keeps the scheme when
+// it is not https, so an http grant is told from an https one.
+function siteLabel(site) {
+  if (!site) return "(no site)";
+  if (site === "file://") return "local files";
+  return site.startsWith("https://") ? site.slice("https://".length) : site;
+}
+
+function shortRemaining(expiry) {
+  if (expiry == null) return "until tab closes";
+  const ms = expiry - Date.now();
+  if (ms <= 0) return "expired";
+  const mins = Math.ceil(ms / 60000);
+  return mins >= 60 ? `${(mins / 60).toFixed(1)} h left` : `${mins} min left`;
+}
+
+function describeConsent({ site, state, expiry }) {
+  const where = siteLabel(site);
+  if (state !== "granted" || (expiry != null && expiry <= Date.now())) {
+    return { text: `${where}: not granted`, cls: "absent" };
+  }
+  return { text: `${where}: allowed (${shortRemaining(expiry)})`, cls: "granted" };
+}
+
+async function revokeSite(tabId, site) {
+  const r = await sendToBackground({
+    target: "service-worker", type: "CONSENT_REVOKE", tabId, site,
+  });
+  if (!r?.ok) setMessage(`Consent: ${r?.error ?? "unknown"}`, true);
+  await renderConsent();
+  await renderConsentedTabs();
+}
+
+function mkRevoke(tabId, site, cls = "revoke") {
+  const b = document.createElement("button");
+  b.className   = cls;
+  b.textContent = "Revoke";
+  b.title       = `Revoke ${siteLabel(site)} in this tab`;
+  b.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    await revokeSite(tabId, site);
+  });
+  return b;
 }
 
 function setConsentUI(tabId, info) {
@@ -116,17 +152,16 @@ function setConsentUI(tabId, info) {
   stateEl.textContent = text;
   stateEl.className   = "consent-state " + cls;
   buttonsEl.innerHTML = "";
+  sitesEl.innerHTML   = "";
   setLogoForConsent(info);
 
-  const mkBtn = (label, type, kind) => {
+  const mkGrant = (label, kind) => {
     const b = document.createElement("button");
     b.textContent = label;
-    if (type === "revoke") b.className = "revoke";
     b.addEventListener("click", async () => {
-      const message = type === "revoke"
-        ? { target: "service-worker", type: "CONSENT_REVOKE", tabId }
-        : { target: "service-worker", type: "CONSENT_GRANT",  tabId, kind };
-      const r = await sendToBackground(message);
+      const r = await sendToBackground({
+        target: "service-worker", type: "CONSENT_GRANT", tabId, kind,
+      });
       if (r?.ok) {
         setConsentUI(tabId, r);
         renderConsentedTabs();
@@ -137,12 +172,22 @@ function setConsentUI(tabId, info) {
     return b;
   };
 
-  if (info.state === "granted" &&
-      (info.expiry == null || info.expiry > Date.now())) {
-    buttonsEl.appendChild(mkBtn("Revoke", "revoke"));
-  } else {
-    buttonsEl.appendChild(mkBtn("1 hour",   "grant", "hour"));
-    buttonsEl.appendChild(mkBtn("This tab", "grant", "tab"));
+  if (isConsentLive(info)) {
+    buttonsEl.appendChild(mkRevoke(tabId, info.site));
+  } else if (info.site) {
+    buttonsEl.appendChild(mkGrant("1 hour",   "hour"));
+    buttonsEl.appendChild(mkGrant("This tab", "tab"));
+  }
+
+  for (const g of (info.sites ?? []).filter((g) => g.site !== info.site)) {
+    const row = document.createElement("div");
+    row.className = "consent-site";
+    const label = document.createElement("span");
+    label.className   = "consent-site-label";
+    label.textContent = `also ${siteLabel(g.site)} (${shortRemaining(g.expiry)})`;
+    row.appendChild(label);
+    row.appendChild(mkRevoke(tabId, g.site));
+    sitesEl.appendChild(row);
   }
 }
 
@@ -152,6 +197,7 @@ async function renderConsent() {
     stateEl.textContent = "(no active tab)";
     stateEl.className   = "consent-state absent";
     buttonsEl.innerHTML = "";
+    sitesEl.innerHTML   = "";
     setLogoForConsent(null);
     return;
   }
@@ -165,14 +211,6 @@ async function renderConsent() {
 // ── Consented tabs (jump list) ──────────────────────────────────────────────
 
 const consentedTabsEl = document.getElementById("consented-tabs");
-
-function shortRemaining(expiry) {
-  if (expiry == null) return "until close";
-  const ms = expiry - Date.now();
-  if (ms <= 0) return "expired";
-  const mins = Math.ceil(ms / 60000);
-  return mins >= 60 ? `${(mins / 60).toFixed(1)} h left` : `${mins} min left`;
-}
 
 async function renderConsentedTabs() {
   const r = await sendToBackground({ target: "service-worker", type: "CONSENTED_TABS" });
@@ -201,25 +239,18 @@ async function renderConsentedTabs() {
     const titleEl = document.createElement("div");
     titleEl.className   = "title";
     titleEl.textContent = t.title || t.url || `tab ${t.tabId}`;
-    const subEl = document.createElement("div");
-    subEl.className   = "sub";
-    let host = "";
-    try { host = new URL(t.url).host; } catch {}
-    subEl.textContent = `${host} · ${shortRemaining(t.expiry)}`;
     meta.appendChild(titleEl);
-    meta.appendChild(subEl);
+    for (const g of t.sites ?? []) {
+      const siteRow = document.createElement("div");
+      siteRow.className = "site";
+      const subEl = document.createElement("span");
+      subEl.className   = "sub";
+      subEl.textContent = `${siteLabel(g.site)} · ${shortRemaining(g.expiry)}`;
+      siteRow.appendChild(subEl);
+      siteRow.appendChild(mkRevoke(t.tabId, g.site));
+      meta.appendChild(siteRow);
+    }
     row.appendChild(meta);
-
-    const revoke = document.createElement("button");
-    revoke.className   = "revoke";
-    revoke.textContent = "Revoke";
-    revoke.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      await sendToBackground({ target: "service-worker", type: "CONSENT_REVOKE", tabId: t.tabId });
-      await renderConsentedTabs();
-      await renderConsent();
-    });
-    row.appendChild(revoke);
 
     row.addEventListener("click", async () => {
       // A consented tab can be closed manually between popup render

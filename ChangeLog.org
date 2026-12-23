@@ -3,6 +3,22 @@
 
 * dmg-devel
 
+- Eval consent is per site, not per tab.  A grant used to stay with
+  the tab, so after the tab moved to another site -- a link, a
+  redirect, a typed URL -- Emacs could run code there that the user
+  never allowed.  A grant now covers one site (scheme, host and
+  port) in one tab; a tab can hold grants for several sites, and
+  each request checks the site of the page the tab shows.  The
+  toolbar icon follows the page, the popup shows the site and lists
+  the tab's grants per site, each with its own *Revoke*, and the
+  overlay names the site it grants.  Grants from before the upgrade
+  are not carried over.
+- New request =NAVIGATE_TAB= (=:id=, =:url=) and
+  =browser-gt-navigate-tab= load an http(s) URL in an existing tab.
+  Without a grant for both the current site and the URL's site, the
+  consent overlay says why it asks; allowing for an hour or for the
+  tab also grants the URL's site.  Like an eval, it waits
+  =browser-gt-eval-request-timeout= for the answer.
 - The ChatGPT export no longer mixes in other chats.  ChatGPT keeps
   the chats viewed earlier in a tab mounted as hidden pages; the
   extractor read their turns too, and climbed a hidden page's scroll

@@ -20,7 +20,7 @@
 // not blocked by MV3 CSP.  The set of reachable APIs is bounded by what the
 // manifest declares in permissions.
 
-import { ensureConsent, tabHasConsent } from "./consent.js";
+import { ensureConsent, ensureNavigateConsent, siteOf, tabHasConsent } from "./consent.js";
 import { evalAvailable, evalUnavailableMessage, evalInTab } from "./eval-impl.js";
 import { activeTabTimestamp } from "./focus-tracker.js";
 import { observeRequests, unobserveRequests } from "./request-observer.js";
@@ -267,23 +267,49 @@ const SHAPE_ADAPTERS = {
   },
 
   // { id: 123 } -> chrome.tabs.reload(123): load the tab's page again.
-  // Only in a tab with eval consent (granted for an hour or for the
-  // tab): reloading discards the page's state, so Emacs may do it only
-  // where the user has already let it act on the page.  No overlay is
-  // shown; the request is refused.
+  // Only when the site the tab shows has eval consent in it (granted
+  // for an hour or for the tab): reloading discards the page's state,
+  // so Emacs may do it only where the user has already let it act on
+  // the page.  No overlay is shown; the request is refused.
   async "reload-tab"(payload) {
     if (!payload || payload.id === undefined) {
       throw new Error("reload-tab: payload.id required");
     }
     const id = coerceTabId(payload.id, "reload-tab");
     if (!(await tabHasConsent(id))) {
-      throw new Error(`reload-tab: tab ${id} has no consent; grant it `
-                      + "(Allow 1 hour or Allow this tab) and try again");
+      throw new Error(`reload-tab: the site tab ${id} shows has no consent `
+                      + "in it; grant it (Allow 1 hour or Allow this tab) "
+                      + "and try again");
     }
     return await safeTabsCall(
       () => api.tabs.reload(id),
       `tabs.reload(${id})`,
       id);
+  },
+
+  // { id: 123, url: "https://..." } -> chrome.tabs.update(123, { url }):
+  // load URL in an existing tab.  Without asking only when the site the
+  // tab shows and URL's site both have consent in the tab; otherwise
+  // the consent overlay, on the current page, says why it asks, and
+  // allowing (1 hour / this tab) grants URL's site.  Only http(s).  A
+  // redirect to another site is not covered by the grant: the gates
+  // check the site the tab shows when they run.  Returns the Tab.
+  async "navigate-tab"(payload) {
+    if (!payload || payload.id === undefined) {
+      throw new Error("navigate-tab: payload.id required");
+    }
+    if (typeof payload.url !== "string" || payload.url === "") {
+      throw new Error("navigate-tab: payload.url (string) required");
+    }
+    const id = coerceTabId(payload.id, "navigate-tab");
+    await assertTabExists(id);
+    await ensureNavigateConsent(id, payload.url);
+    const tab = await safeTabsCall(
+      () => api.tabs.update(id, { url: payload.url }),
+      `tabs.update(${id}, url)`,
+      id);
+    await syncTabIcon(id);
+    return tab;
   },
 
   // { id: 123, index: 0, windowId?: 7 } -> chrome.tabs.move(123, {...})
@@ -388,12 +414,24 @@ const SHAPE_ADAPTERS = {
     if (!evalAvailable()) {
       throw new Error(evalUnavailableMessage());
     }
-    // Per-tab consent.  Throws on deny or 30s timeout.
-    await ensureConsent(tabId, payload.code);
+    // Per-tab, per-site consent.  Throws on deny or 30s timeout.
+    const site = await ensureConsent(tabId, payload.code);
     // After ensureConsent the storage entry may have flipped from absent
     // to granted (user clicked Allow 1h / Allow this tab in the overlay).
     // Sync the toolbar icon so the tab looks red right away.
     await syncTabIcon(tabId);
+    // The tab may have moved to another site since consent was given
+    // (the overlay can be up for 30 s); its site must still be the one
+    // consented to.  "Allow once" stores no grant, so compare sites
+    // rather than ask tabHasConsent.  A navigation between this check
+    // and the injection is not caught here.
+    const now = await safeTabsCall(
+      () => api.tabs.get(tabId),
+      `tabs.get(${tabId})`,
+      tabId);
+    if (siteOf(now?.url ?? "") !== site) {
+      throw new Error(`tab ${tabId} left ${site} before the code ran; try again`);
+    }
     // The tab can still close while the consent overlay is up (30s).
     const result = await safeTabsCall(
       () => evalInTab({

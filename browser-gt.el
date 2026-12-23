@@ -164,15 +164,23 @@ browser by passing an explicit CLIENT to the helpers."
   "Seconds to wait for a response to an Emacs-initiated request before timing out.")
 
 (defvar browser-gt-eval-request-timeout 30
-  "Seconds to wait for `EVAL_IN_ACTIVE_TAB' before timing out.
-Overrides `browser-gt-request-timeout' for eval requests only.  Set
-to match the browser-side consent auto-deny (30 s in
-`extension/src/consent.js') so the elisp side does not give up
-before the user has a chance to respond to the consent overlay.")
+  "Seconds to wait for a request that may ask for consent.
+Overrides `browser-gt-request-timeout' for the requests in
+`browser-gt--consent-requests' (`EVAL_IN_ACTIVE_TAB',
+`NAVIGATE_TAB').  Set to match the browser-side consent auto-deny
+\(30 s in `extension/src/consent.js') so the elisp side does not give
+up before the user has a chance to respond to the consent overlay.")
+
+(defconst browser-gt--consent-requests '("EVAL_IN_ACTIVE_TAB" "NAVIGATE_TAB")
+  "Requests the browser may answer only after its consent overlay.
+They wait `browser-gt-eval-request-timeout' instead of
+`browser-gt-request-timeout', and hint about the overlay after
+`browser-gt-eval-consent-hint-delay'.")
 
 (defvar browser-gt-eval-consent-hint-delay 1.5
   "Seconds to wait before hinting that the consent overlay may need action.
-When an `EVAL_IN_ACTIVE_TAB' request has not returned within this
+When a request in `browser-gt--consent-requests' has not returned
+within this
 many seconds, `browser-gt-request-async' emits a message reminding the
 user that the in-page consent overlay may be waiting for a click.
 The hint is cancelled the moment the response arrives, so requests
@@ -1112,6 +1120,41 @@ when the browser rejected the move."
                                 (when window-id `(:windowId ,window-id)))
                         browser)))
 
+(defun browser-gt-navigate-tab (tab url)
+  "Load URL in TAB, in the browser that owns it.
+TAB is a plist as returned by `browser-gt-browser-tabs' — it must
+carry both `:id' and `:browser-gt-browser'.  URL is an http or https
+URL.
+
+The browser loads it without asking only when the tab has consent
+for both the site it shows and URL's site (a site is a scheme, host
+and port: a grant covers one site in one tab).  Otherwise its
+consent overlay, on the page the tab shows, says why it asks;
+allowing for an hour or for the tab also grants URL's site.  The
+request waits `browser-gt-eval-request-timeout' for the answer.
+
+Signals `user-error' when TAB lacks either required key, when URL
+is not a string, or when TAB's browser is not connected.
+
+Returns the browser-side response payload plist: the tab on
+success, or `(:status \"error\" :message MSG)' when the browser
+refused (no consent, a URL that is not http(s), a closed tab)."
+  (let ((id      (plist-get tab :id))
+        (browser (plist-get tab :browser-gt-browser)))
+    (unless (numberp id)
+      (user-error "Browser-gt-navigate-tab: TAB has no numeric :id"))
+    (unless (and (stringp browser) (not (string-empty-p browser)))
+      (user-error "Browser-gt-navigate-tab: TAB has no :browser-gt-browser"))
+    (unless (and (stringp url) (not (string-empty-p url)))
+      (user-error "Browser-gt-navigate-tab: URL must be a non-empty string"))
+    (unless (member browser (browser-gt-connected-clients))
+      (user-error
+       "Browser-gt-navigate-tab: browser %S is not connected (connected: %s)"
+       browser
+       (let ((all (browser-gt-connected-clients)))
+         (if all (mapconcat #'identity all ", ") "none"))))
+    (browser-gt-request "NAVIGATE_TAB" `(:id ,id :url ,url) browser)))
+
 (defun browser-gt--broadcast (data &optional client)
   "JSON-encode DATA and send it to one connected client.
 With CLIENT nil and exactly one client connected, that client is the
@@ -1319,21 +1362,22 @@ another live ws."
 
 (defun browser-gt--effective-timeout (name)
   "Return the request timeout to use for a request named NAME.
-`EVAL_IN_ACTIVE_TAB' uses `browser-gt-eval-request-timeout' so the
-elisp side can outlast the browser-side consent overlay auto-deny;
-every other request uses `browser-gt-request-timeout'."
-  (if (equal name "EVAL_IN_ACTIVE_TAB")
+The requests in `browser-gt--consent-requests' use
+`browser-gt-eval-request-timeout' so the elisp side can outlast the
+browser-side consent overlay auto-deny; every other request uses
+`browser-gt-request-timeout'."
+  (if (member name browser-gt--consent-requests)
       browser-gt-eval-request-timeout
     browser-gt-request-timeout))
 
 (defun browser-gt--schedule-consent-hint (name)
   "Return a timer that hints about the consent overlay, or nil.
-When NAME is `EVAL_IN_ACTIVE_TAB', schedule a message after
+When NAME is in `browser-gt--consent-requests', schedule a message after
 `browser-gt-eval-consent-hint-delay' seconds reminding the user that
 the in-page consent overlay may be waiting.  Callers must cancel
 the returned timer when the request completes so the hint does not
 fire spuriously after a quick reply."
-  (when (equal name "EVAL_IN_ACTIVE_TAB")
+  (when (member name browser-gt--consent-requests)
     (run-at-time
      browser-gt-eval-consent-hint-delay nil
      (lambda ()
@@ -1404,12 +1448,13 @@ request times out CALLBACK is called with (:status \"error\"
 :message \"timeout\").  Returns the request id, or nil if no client
 is connected.
 
-The timeout is `browser-gt-request-timeout' by default; requests named
-`EVAL_IN_ACTIVE_TAB' use the larger `browser-gt-eval-request-timeout'
-so the elisp side outlasts the browser-side consent overlay
-auto-deny.  For eval requests, a `browser-gt-eval-consent-hint-delay'
-timer also fires a reminder message about the consent overlay
-unless the response arrives first.
+The timeout is `browser-gt-request-timeout' by default; the requests
+in `browser-gt--consent-requests' use the larger
+`browser-gt-eval-request-timeout' so the elisp side outlasts the
+browser-side consent overlay auto-deny.  For those, a
+`browser-gt-eval-consent-hint-delay' timer also fires a reminder
+message about the consent overlay unless the response arrives
+first.
 
 CLIENT, if non-nil, names which connected client to target (e.g.
 \"chrome\", \"firefox\").  When omitted, the request is sent to the
@@ -1496,7 +1541,7 @@ roster."
             ((pump ()
                (cond
                 ((> (float-time) deadline)
-                 (if (equal name "EVAL_IN_ACTIVE_TAB")
+                 (if (member name browser-gt--consent-requests)
                      (user-error "Browser-gt: request %s timed out (did the per-tab consent overlay appear?  Grant consent and try again)"
                                  name)
                    (error "Request %s timed out" name)))

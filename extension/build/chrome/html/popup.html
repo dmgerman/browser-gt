@@ -103,6 +103,19 @@
     .consent-buttons button:hover { background: #f0f0f0; }
     .consent-buttons button.revoke { background: #fee; border-color: #f99; }
     .consent-buttons button.revoke:hover { background: #fcc; }
+    .consent-sites .consent-site {
+      display: flex; align-items: center; gap: 6px;
+      margin-top: 3px; padding-left: 4px;
+    }
+    .consent-site-label { flex: 1; color: #2a8a2a; font-size: 11px; }
+    .consent-site button.revoke, .ctab .site button.revoke {
+      font-size: 10px; padding: 1px 6px;
+      background: #fee; border: 1px solid #f99; color: #722;
+      border-radius: 3px; cursor: pointer; flex-shrink: 0;
+    }
+    .consent-site button.revoke:hover, .ctab .site button.revoke:hover { background: #fcc; }
+    .ctab .site { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+    .ctab .site .sub { flex: 1; }
     .consented-tabs { margin-bottom: 10px; }
     .consented-tabs .header {
       font-size: 11px; color: #777; text-transform: uppercase; letter-spacing: 0.04em;
@@ -219,6 +232,7 @@
       <span id="consent-state" class="consent-state">…</span>
       <div id="consent-buttons" class="consent-buttons"></div>
     </div>
+    <div id="consent-sites" class="consent-sites"></div>
   </div>
 
   <button id="reconnect" class="reconnect">Reconnect</button>

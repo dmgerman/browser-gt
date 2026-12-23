@@ -41,6 +41,7 @@ import { gatherPayload } from "./payload.js";
 import {
   forgetTabConsent,
   getTabConsent,
+  listTabConsents,
   rememberTabConsent,
   tabHasConsent,
   CONSENT_DURATIONS,
@@ -379,9 +380,12 @@ function installMessageRouter(transport) {
       case "CONSENT_REVOKE": {
         (async () => {
           try {
-            await forgetTabConsent(msg.tabId);
+            // MSG.site revokes one site's grant; without it, all of
+            // the tab's.
+            await forgetTabConsent(msg.tabId, msg.site ?? undefined);
             await refreshTabIcon(msg.tabId);
-            sendResponse({ ok: true, state: "absent", expiry: null });
+            const info = await getTabConsent(msg.tabId);
+            sendResponse({ ok: true, ...info });
           } catch (e) {
             sendResponse({ ok: false, error: e?.message ?? String(e) });
           }
@@ -392,13 +396,9 @@ function installMessageRouter(transport) {
       case "CONSENTED_TABS": {
         (async () => {
           try {
-            const { consentByTab } = await api.storage.session.get(["consentByTab"]);
-            const now = Date.now();
-            const candidates = Object.entries(consentByTab ?? {})
-              .filter(([, entry]) => entry.expiry == null || entry.expiry > now);
-            const tabs = (await Promise.all(candidates.map(async ([tabIdStr, entry]) => {
-              const tabId = Number(tabIdStr);
-              const tab   = await api.tabs.get(tabId).catch(() => {
+            const consents = await listTabConsents();
+            const tabs = (await Promise.all(consents.map(async ({ tabId, sites }) => {
+              const tab = await api.tabs.get(tabId).catch(() => {
                 clearLastError();
                 return null;
               });
@@ -409,7 +409,7 @@ function installMessageRouter(transport) {
                 url:        tab.url ?? "",
                 favIconUrl: tab.favIconUrl ?? "",
                 windowId:   tab.windowId,
-                expiry:     entry.expiry,
+                sites,
               };
             }))).filter(Boolean);
             sendResponse({ ok: true, tabs });
@@ -473,6 +473,15 @@ function installEventListeners(transport) {
   // that happens to inherit the id.
   api.tabs.onRemoved.addListener((tabId) => {
     forgetTabConsent(tabId).catch((e) => log("consent cleanup failed:", e));
+  });
+
+  // A grant covers one site, so the icon follows the page: repaint it
+  // when the tab's URL changes and when a load completes (browsers may
+  // reset a tab's icon on navigation).
+  api.tabs.onUpdated.addListener((tabId, changeInfo) => {
+    if (changeInfo.url !== undefined || changeInfo.status === "complete") {
+      refreshTabIcon(tabId);
+    }
   });
 
   // Re-check the icon every time a tab is activated, in case its

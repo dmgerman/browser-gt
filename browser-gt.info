@@ -373,18 +373,41 @@ File: browser-gt.info,  Node: Per-tab eval consent,  Next: The popup,  Prev: Key
 5 Per-tab eval consent
 **********************
 
-The toolbar icon is purple by default.  It turns *red* on tabs that have
-granted Emacs permission to evaluate JavaScript on them.  Closing the
-tab revokes the grant.
+A grant covers one *site* in one tab.  A site is the page's origin: its
+scheme, host and port (‘https://www.netflix.com’), so ‘help.netflix.com’
+is another site, and so is ‘http://’ for a site granted over ‘https://’.
+A grant given on one site never covers a site the tab moves to - by a
+link, a redirect, a typed URL, or Emacs loading one.  A tab can hold
+grants for several sites: every request checks the site of the page the
+tab shows when it runs, so leaving a site keeps its grant (coming back
+works while it lasts) and a site never allowed has no permission.
+Closing the tab drops all of its grants.
 
-   The first ‘EVAL_IN_ACTIVE_TAB’ request on a tab displays an in-page
-overlay showing the code about to run, with four buttons: *Deny*, *Allow
-once*, *Allow 1 hour*, *Allow this tab*.  30 seconds without a response
-counts as deny.
+   The toolbar icon is purple by default.  It turns *red* while the page
+a tab shows is on a site with a grant in that tab, and follows the tab
+as it moves between sites.
 
-   ‘RELOAD_TAB’ uses the same grant: it reloads only a tab that has
-granted permission (*Allow 1 hour* or *Allow this tab*; *Allow once*
+   The first ‘EVAL_IN_ACTIVE_TAB’ request on a site without a grant
+displays an in-page overlay showing the site and the code about to run,
+with four buttons: *Deny*, *Allow once*, *Allow 1 hour*, *Allow this
+tab*.  30 seconds without a response counts as deny.  An answer given
+after the tab moved to another site is refused.
+
+   ‘RELOAD_TAB’ uses the same grant: it reloads only a tab whose site
+has a grant in it (*Allow 1 hour* or *Allow this tab*; *Allow once*
 stores no grant), and is refused otherwise, without an overlay.
+
+   ‘NAVIGATE_TAB’ loads an http(s) URL in a tab.  It goes ahead without
+asking only when both the site the tab shows and the URL's site have a
+grant in the tab (leaving a page discards its state, as a reload does).
+Otherwise the overlay, on the page the tab shows, says why it asks:
+which of the two sites has no permission.  *Allow once* loads the URL;
+*Allow 1 hour* and *Allow this tab* also grant the URL's site.  On a
+page that cannot be scripted (a new-tab page, ‘chrome://’) the overlay
+cannot be shown and the request is refused.
+
+   Older grants were per tab, without a site; they are not carried over,
+so after upgrading each site must be allowed again.
 
 
 File: browser-gt.info,  Node: The popup,  Next: Querying and controlling the browser from Emacs,  Prev: Per-tab eval consent,  Up: Top
@@ -396,14 +419,17 @@ File: browser-gt.info,  Node: The popup,  Next: Querying and controlling the bro
 
    • Connection status to Emacs (● Connected / Connecting... /
      Disconnected).
-   • A one-line summary of this tab's eval permission, with buttons to
-     grant for 1 hour, grant until tab closes, or revoke.
+   • A one-line summary of this tab's eval permission: the site the page
+     is on and whether it has a grant (and until when), with buttons to
+     grant it for 1 hour, grant it until the tab closes, or revoke it.
+     Under it, the tab's grants for other sites, each with its own
+     *Revoke*.
    • A button for each menu action that triggers it without using the
      right-click menu.  The label on the right shows the assigned
      keyboard shortcut, if any.
    • A "Tabs with permission" list - every tab with granted eval rights,
-     showing title, time remaining, and a *Revoke* button.  Click a row
-     to switch to that tab.
+     showing its title and, for each granted site, the time remaining
+     and a *Revoke* button.  Click a row to switch to that tab.
 
 
 File: browser-gt.info,  Node: Querying and controlling the browser from Emacs,  Next: Run JavaScript in any tab from Emacs,  Prev: The popup,  Up: Top
@@ -419,9 +445,10 @@ returns the active tab of the currently focused window, ‘OPEN_TAB’
 creates a new tab at a given URL, ‘FOCUS_TAB’ switches to an existing
 tab, ‘CLOSE_TAB’ closes one, ‘RELOAD_TAB’ loads a tab's page again (only
 in a tab with eval consent, see *note Per-tab eval consent: Per-tab eval
-consent.), and ‘MOVE_TAB’ moves one to another position or window.  Each
-handler's payload keys and response shape are documented in
-‘CONTRIBUTING.org’.
+consent.), ‘NAVIGATE_TAB’ loads a URL in a tab (asking for consent when
+a site involved has none), and ‘MOVE_TAB’ moves one to another position
+or window.  Each handler's payload keys and response shape are
+documented in ‘CONTRIBUTING.org’.
 
      ;; List every open tab as title/url pairs
      (mapcar (lambda (tab) (cons (plist-get tab :title) (plist-get tab :url)))
@@ -597,6 +624,17 @@ nor between a private and a normal window.
             (target (plist-get (car tabs) :windowId)))
        (dolist (tab (cdr tabs))
          (browser-gt-move-tab tab -1 target)))
+
+   *‘browser-gt-navigate-tab TAB URL’* loads URL (http or https) in TAB.
+Dispatches ‘NAVIGATE_TAB’, which waits for the consent overlay as an
+eval does (‘browser-gt-eval-request-timeout’): the browser asks unless
+the tab has a grant for both the site it shows and URL's site (see *note
+Per-tab eval consent: Per-tab eval consent.).  Signals ‘user-error’ on
+missing keys, a missing URL or a disconnected browser.  Returns the tab,
+or ‘(:status "error" :message MSG)’ when the browser refused.
+
+     ;; Go to the next episode in the tab already playing the show.
+     (browser-gt-navigate-tab tab "https://www.netflix.com/watch/81234567")
 
    The tab manager uses these functions internally; see *note Tab
 management: Tab management. below for how the aggregated view is
@@ -1584,12 +1622,16 @@ capability:
      Leave it off if JavaScript evaluation is not a capability you need.
 
   2. When *Allow User Scripts* is on, ‘browser-gt’ still requires
-     per-tab consent before any script runs.  The first
-     ‘EVAL_IN_ACTIVE_TAB’ request to a tab displays an in-page overlay
-     showing the code about to run, with four buttons: *Deny*, *Allow
-     once*, *Allow 1 hour*, or *Allow this tab*.  The toolbar icon turns
-     red on tabs with active consent, and the popup lists every
-     consented tab with per-row revocation.
+     per-tab, per-site consent before any script runs.  The first
+     ‘EVAL_IN_ACTIVE_TAB’ request to a site in a tab displays an in-page
+     overlay showing the site and the code about to run, with four
+     buttons: *Deny*, *Allow once*, *Allow 1 hour*, or *Allow this tab*.
+     A grant covers only the site it was given on: when the tab moves to
+     another site, Emacs cannot act on it there until that site is
+     allowed too.  The toolbar icon turns red on tabs whose page has
+     consent, and the popup lists every consented tab and site with
+     per-site revocation.  One gap remains: a navigation in the instant
+     between the site check and the injection of the code is not caught.
 
 
 File: browser-gt.info,  Node: Observing requests,  Next: Pausing the bridge without uninstalling,  Prev: Evaluating JavaScript in tabs,  Up: Security
@@ -1712,44 +1754,44 @@ Node: Right-click menu actions10596
 Node: Saving a ChatGPT conversation12143
 Node: Keyboard shortcuts13753
 Node: Per-tab eval consent14372
-Node: The popup15138
-Node: Querying and controlling the browser from Emacs15898
-Node: Observing the browser's requests17518
-Node: API Enumerating browsers and their tabs20024
-Node: Quick helpers25601
-Node: Client names and how they persist29545
-Node: Route URLs through browser-gt32418
-Node: Rewrite URLs before dispatch35908
-Node: Tab management38449
-Node: browser-gt-tab-jump -- completing-read jumper39027
-Node: browser-gt-tab-manager -- buffer view41052
-Ref: Moving tabs between windows46179
-Ref: Bookmarking a view47828
-Node: browser-gt-tab-manager-close-duplicates48894
-Node: Run JavaScript in any tab from Emacs49601
-Node: browser-gt-request49915
-Node: Minimal example53795
-Node: browser-gt-js source blocks54816
-Node: Setup58203
-Node: Requirements58487
-Node: Emacs60521
-Node: yt-dlp command lines65798
-Node: Chrome extension67329
-Node: Firefox extension68208
-Node: What works the same in both extensions69241
-Node: What differs70044
-Node: Customising70655
-Node: Security71372
-Node: Sending content from the Web browser to Emacs72213
-Node: Querying and controlling tabs from Emacs73001
-Node: Evaluating JavaScript in tabs73777
-Node: Observing requests74975
-Node: Pausing the bridge without uninstalling75661
-Node: The WebSocket itself76068
-Node: Troubleshooting77142
-Node: License78474
-Node: Info manual78655
-Node: Adding a new action or modifying the protocol79690
+Node: The popup16536
+Node: Querying and controlling the browser from Emacs17499
+Node: Observing the browser's requests19211
+Node: API Enumerating browsers and their tabs21717
+Node: Quick helpers27952
+Node: Client names and how they persist31896
+Node: Route URLs through browser-gt34769
+Node: Rewrite URLs before dispatch38259
+Node: Tab management40800
+Node: browser-gt-tab-jump -- completing-read jumper41378
+Node: browser-gt-tab-manager -- buffer view43403
+Ref: Moving tabs between windows48530
+Ref: Bookmarking a view50179
+Node: browser-gt-tab-manager-close-duplicates51245
+Node: Run JavaScript in any tab from Emacs51952
+Node: browser-gt-request52266
+Node: Minimal example56146
+Node: browser-gt-js source blocks57167
+Node: Setup60554
+Node: Requirements60838
+Node: Emacs62872
+Node: yt-dlp command lines68149
+Node: Chrome extension69680
+Node: Firefox extension70559
+Node: What works the same in both extensions71592
+Node: What differs72395
+Node: Customising73006
+Node: Security73723
+Node: Sending content from the Web browser to Emacs74564
+Node: Querying and controlling tabs from Emacs75352
+Node: Evaluating JavaScript in tabs76128
+Node: Observing requests77649
+Node: Pausing the bridge without uninstalling78335
+Node: The WebSocket itself78742
+Node: Troubleshooting79816
+Node: License81148
+Node: Info manual81329
+Node: Adding a new action or modifying the protocol82364
 
 End Tag Table
 

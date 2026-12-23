@@ -227,7 +227,8 @@ org-capture templates: =(browser-gt-get-url)=,
 | =OPEN_INCOGNITO_TAB= | =:url=                           | created Tab (reuses an existing incognito window or creates one) |
 | =FOCUS_TAB=          | =:id=, optional =:focusWindow=     | ={:status "ok"}=                        |
 | =CLOSE_TAB=          | =:id=                            | =null=                                  |
-| =RELOAD_TAB=         | =:id=                            | =null=; loads the tab's page again; refused unless the tab has eval consent |
+| =RELOAD_TAB=         | =:id=                            | =null=; loads the tab's page again; refused unless the site the tab shows has eval consent in it |
+| =NAVIGATE_TAB=       | =:id=, =:url= (http/https)         | the =Tab=; asks (consent overlay) unless the current site and the URL's site both have consent in the tab |
 | =MOVE_TAB=           | =:id=, =:index= (-1 = end), optional =:windowId= | the moved =Tab= (its =:index= / =:windowId= are where it landed) |
 | =EVAL_IN_ACTIVE_TAB= | =:code=, optional =:world=, =:tabId= | =:result= = array of =InjectionResult=    |
 | =OBSERVE_REQUESTS=   | =:id=, =:urls=, optional =:types=, =:tabId=, =:initiator=, =:contentType=, =:url= | =(:status "ok" :id ID)=; replaces an observer with the same id |
@@ -324,10 +325,17 @@ Useful for page-side helpers.
 ** =consent.js= — eval gate
 
 The =user-script= shape adapter is gated by =ensureConsent(tabId,
-code)=.  The first eval on a tab displays the in-page overlay; the
-result is stored in =chrome.storage.session= keyed by tab id, with an
-expiry field (=null= = until tab close, ms epoch = expires at that
-time).
+code)=, =navigate-tab= by =ensureNavigateConsent(tabId, url)=, and
+=reload-tab= checks =tabHasConsent(tabId)=.  A grant covers one site
+(=siteOf(url)=: the origin, or =file://=) in one tab; every gate looks
+up the site of the page the tab shows when it runs.  The first eval
+on a site without a grant displays the in-page overlay; the overlay
+resolves to the choice and the page's own site, and an answer given
+on another site than the one asked about is refused.  Grants are
+stored in =chrome.storage.session= keyed by tab id, then by site,
+each with an expiry field (=null= = until tab close, ms epoch =
+expires at that time).  =user-script= checks the tab's site again
+just before injecting, since the overlay can be up for 30 s.
 
 ** =request-observer.js= — request observers
 
@@ -402,12 +410,16 @@ localhost, =defvar= not overwriting, =lexical-binding= breaking
 Threat model and what's /not/ protected are in =README.org=.  Two
 implementation notes belong here:
 
-*Per-tab consent.*  =extension/src/consent.js= stores grants in
-=chrome.storage.session= as
-=consentByTab[<tabId>] = { expiry: <ms> | null }=.  =null= = until
-tab close; ms = wall-clock expiry.  =ensureConsent= is the single
-gate, called from the =user-script= shape adapter.
-=chrome.tabs.onRemoved= removes entries (tab ids are reused over time).
+*Per-tab, per-site consent.*  =extension/src/consent.js= stores
+grants in =chrome.storage.session= as
+=consentByTab[<tabId>][<site>] = { expiry: <ms> | null }=.  =null= =
+until tab close; ms = wall-clock expiry.  An entry in the older
+per-tab shape (={ expiry }=, no site) grants nothing.  The gates are
+=ensureConsent= (=user-script=), =ensureNavigateConsent=
+(=navigate-tab=) and =tabHasConsent= (=reload-tab=, the icon).
+=chrome.tabs.onRemoved= removes a tab's entries (tab ids are reused
+over time); =chrome.tabs.onUpdated= repaints the icon when the tab's
+URL changes, since a grant follows the site, not the tab.
 
 *Toolbar icon swap.*  =chrome.action.setIcon({path: ...})= silently
 fails inside MV3 service workers.  =background.js= and =handlers.js=
