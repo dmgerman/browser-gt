@@ -53,7 +53,7 @@
     },
     "firefox": {
       "manifest_version": 2,
-      "version": "0.96",
+      "version": "0.96m",
       "permissions": [
         "activeTab",
         "contextMenus",
