@@ -18,10 +18,12 @@ on:
   push:
     paths:
       - 'extension/**'
+      - 'browser-gt.el'
       - '.github/workflows/extension-consistency.yml'
   pull_request:
     paths:
       - 'extension/**'
+      - 'browser-gt.el'
       - '.github/workflows/extension-consistency.yml'
 
 jobs:
@@ -30,6 +32,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+
+      - name: Verify every target announces browser-gt-version
+        # Emacs rejects a CLIENT_HELLO whose version is not exactly
+        # browser-gt-version, and the extension then stops reconnecting.
+        run: python3 extension/scripts/check-version.py
 
       - name: Walk every tracked build .js and verify its imports
         run: |

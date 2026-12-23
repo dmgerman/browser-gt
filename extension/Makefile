@@ -98,7 +98,8 @@ help:
 	@echo "                      build one target only (debugging)"
 	@echo "  make package        produce $(DIST_DIR)/$(EXTENSION_NAME)-<TARGET>-<VERSION>.zip"
 	@echo "                      (set TARGET=firefox for the Firefox variant)"
-	@echo "  make lint           validate config.json and check source files exist"
+	@echo "  make lint           validate config.json, check source files exist and"
+	@echo "                      every target announces browser-gt-version"
 	@echo "  make clean          remove build/ and $(DIST_DIR)/"
 	@echo "  make bump VERSION=X.Y[.Z]"
 	@echo "                      update browser-gt.el + config.json in lockstep"
@@ -109,6 +110,7 @@ lint:
 	@echo "validating config.json"
 	@python3 -c 'import json; json.load(open("config.json"))' \
 	  || { echo "config.json is not valid JSON"; exit 1; }
+	@python3 scripts/check-version.py $(KNOWN_TARGETS)
 	@for f in $(SHARED_FILES); do \
 	  if [ ! -f "$$f" ]; then echo "missing shared source file: $$f"; exit 1; fi; \
 	done
