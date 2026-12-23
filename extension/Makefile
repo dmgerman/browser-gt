@@ -11,8 +11,15 @@ VERSION        := $(shell python3 -c 'import json; print(json.load(open("config.
 #
 #   make            same as `make all`
 #   make all        build every known target
-#   make chrome     materialise build/chrome/
-#   make firefox    materialise build/firefox/
+#   make chrome     same as `make all`
+#   make firefox    same as `make all`
+#
+# `make chrome' and `make firefox' rebuild every target, not only the
+# one named: build/ is tracked in git, so rebuilding one target after a
+# change to config.json or the shared sources leaves the other's build
+# stale, and the browser loading it then runs old code or reports an
+# old version.  To build a single target anyway, for debugging, run
+# `make TARGET=<name> build'.
 #   make package    zip build/<TARGET>/ (controlled by TARGET=... variable)
 #
 # Sources are organised as:
@@ -70,13 +77,12 @@ SHARED_FILES := config.json \
 # `make` with no arguments builds every known target.
 default: all
 
-all: $(KNOWN_TARGETS)
+all:
+	@for t in $(KNOWN_TARGETS); do \
+	  $(MAKE) --no-print-directory TARGET=$$t build || exit 1; \
+	done
 
-chrome:
-	@$(MAKE) --no-print-directory TARGET=chrome build
-
-firefox:
-	@$(MAKE) --no-print-directory TARGET=firefox build
+chrome firefox: all
 
 # `build` is the worker target; users normally invoke `make`,
 # `make chrome`, or `make firefox` rather than calling it directly.
@@ -86,8 +92,10 @@ help:
 	@echo "Targets:"
 	@echo "  make                same as 'make all'"
 	@echo "  make all            build every known target ($(KNOWN_TARGETS))"
-	@echo "  make chrome         materialise build/chrome/"
-	@echo "  make firefox        materialise build/firefox/"
+	@echo "  make chrome         same as 'make all'"
+	@echo "  make firefox        same as 'make all'"
+	@echo "  make TARGET=<name> build"
+	@echo "                      build one target only (debugging)"
 	@echo "  make package        produce $(DIST_DIR)/$(EXTENSION_NAME)-<TARGET>-<VERSION>.zip"
 	@echo "                      (set TARGET=firefox for the Firefox variant)"
 	@echo "  make lint           validate config.json and check source files exist"

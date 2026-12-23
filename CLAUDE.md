@@ -49,8 +49,9 @@ anything substantive.
 ```bash
 # Extension changes:
 cd extension && make              # builds every known target (chrome + firefox)
-cd extension && make chrome       # builds build/chrome/ only
-cd extension && make firefox      # builds build/firefox/ only (Manifest V2)
+cd extension && make chrome       # same as `make`: rebuilds both targets,
+cd extension && make firefox      # so neither build/ goes stale
+cd extension && make TARGET=firefox build   # one target only (debugging)
                                   # `make lint` runs as part of each target build
 
 # Elisp changes — byte-compile to catch warnings before reload.

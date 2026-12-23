@@ -363,8 +363,9 @@ worker registration failed.  Status code: 3".
 #+begin_src bash
 # Extension (default builds every known target)
 cd extension && make           # same as `make all`: chrome + firefox
-cd extension && make chrome    # only build/chrome/ (Manifest V3)
-cd extension && make firefox   # only build/firefox/ (Manifest V2)
+cd extension && make chrome    # same as `make': rebuilds both targets
+cd extension && make firefox   # same as `make': rebuilds both targets
+cd extension && make TARGET=firefox build   # one target only (debugging)
 
 # Elisp — byte-compile to catch warnings:
 emacs --batch -Q --eval '(require (quote package))' \
